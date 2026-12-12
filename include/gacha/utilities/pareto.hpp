@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym::pareto {
+namespace gacha::pareto {
 
 using CostVector = std::vector<double>;
 
@@ -147,4 +147,4 @@ class ParetoMap {
     return front;
 }
 
-} // namespace gene_gym::pareto
+} // namespace gacha::pareto

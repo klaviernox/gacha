@@ -1,6 +1,6 @@
 # Benchmarks & SVG Export
 
-All example executables are built automatically when `GENE_GYM_BUILD_EXAMPLES=ON` (default when `gene-gym` is the top-level CMake project).
+All example executables are built automatically when `GACHA_BUILD_EXAMPLES=ON` (default when `gacha` is the top-level CMake project).
 
 ## Executables
 

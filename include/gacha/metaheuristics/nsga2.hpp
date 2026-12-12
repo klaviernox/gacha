@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 struct NSGA2Config {
     int population_size = 100;
@@ -416,4 +416,4 @@ class NSGA2 {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

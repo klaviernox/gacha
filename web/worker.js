@@ -1,11 +1,11 @@
-/* global createGeneGymModule, importScripts */
+/* global createGachaModule, importScripts */
 
 let wasmModulePromise = null;
 
 function getModule() {
   if (!wasmModulePromise) {
-    importScripts("./gene_gym.js");
-    wasmModulePromise = createGeneGymModule();
+    importScripts("./gacha.js");
+    wasmModulePromise = createGachaModule();
   }
   return wasmModulePromise;
 }

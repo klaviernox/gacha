@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 struct GridCoord {
     int row = 0;
@@ -677,4 +677,4 @@ class GridMOAStar {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

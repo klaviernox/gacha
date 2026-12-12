@@ -640,7 +640,7 @@
         : `len=${Math.round(o[0] ?? 0)}`;
       return { label: lbl, color: item.color, cells: item.sol.path };
     });
-    downloadSvg("gene_gym_grid.svg", {
+    downloadSvg("gacha_grid.svg", {
       kind: "grid",
       rows: gridState.rows,
       cols: gridState.cols,
@@ -950,7 +950,7 @@
   $("btnExportTspSvg").addEventListener("click", () => {
     const s = tspState.result?.solvers[tspState.activeSolverIdx];
     if (!s) return;
-    downloadSvg(`gene_gym_tsp_${s.id}.svg`, {
+    downloadSvg(`gacha_tsp_${s.id}.svg`, {
       kind: "tsp",
       cities: tspState.cities,
       tour: s.best_tour,
@@ -959,7 +959,7 @@
   });
   $("btnExportTspConvSvg").addEventListener("click", () => {
     if (!tspState.result) return;
-    downloadSvg("gene_gym_tsp_convergence.svg", {
+    downloadSvg("gacha_tsp_convergence.svg", {
       kind: "convergence",
       title: `TSP Solver Convergence (${tspState.cities.length} Cities)`,
       x_label: "Iteration / Epoch",
@@ -1525,7 +1525,7 @@
   $("btnExportContSvg").addEventListener("click", () => {
     if (contState.mode === "landscape" && contState.landscapeResult) {
       const res = contState.landscapeResult;
-      downloadSvg(`gene_gym_${res.func}_convergence.svg`, {
+      downloadSvg(`gacha_${res.func}_convergence.svg`, {
         kind: "convergence",
         title: `2D ${res.func_label} Convergence Comparison`,
         x_label: "Epoch",
@@ -1539,7 +1539,7 @@
       });
     } else if (contState.mode === "nsga2" && contState.nsgaResult) {
       const res = contState.nsgaResult;
-      downloadSvg(`gene_gym_nsga2_${res.problem}.svg`, {
+      downloadSvg(`gacha_nsga2_${res.problem}.svg`, {
         kind: "pareto",
         title: `NSGA-II on ${res.dim}D ${res.problem.toUpperCase()} Pareto Front`,
         points: res.front,
@@ -1547,7 +1547,7 @@
       });
     } else if (contState.mode === "minball" && contState.minBallResult) {
       const s = contState.minBallResult.solvers[contState.replaySolverIdx] || contState.minBallResult.solvers[0];
-      downloadSvg("gene_gym_min_ball.svg", {
+      downloadSvg("gacha_min_ball.svg", {
         kind: "min_ball",
         title: `Minimum Enclosing Ball (${s.name}, R=${formatNum(s.radius)})`,
         points: contState.minBallPoints,

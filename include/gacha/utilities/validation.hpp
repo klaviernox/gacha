@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-namespace gene_gym::detail {
+namespace gacha::detail {
 
 /**
  * @brief Enforces a precondition in both Debug and Release builds.
@@ -13,4 +13,4 @@ inline void require(bool condition, const char *message) {
     }
 }
 
-} // namespace gene_gym::detail
+} // namespace gacha::detail

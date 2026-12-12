@@ -1,6 +1,6 @@
-#include "gene_gym/metaheuristics/coeas.hpp"
-#include "gene_gym/metaheuristics/ga.hpp"
-#include "gene_gym/metaheuristics/woa.hpp"
+#include "gacha/metaheuristics/coeas.hpp"
+#include "gacha/metaheuristics/ga.hpp"
+#include "gacha/metaheuristics/woa.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -177,31 +177,31 @@ int main(int argc, char **argv) {
 
         auto eval = [&](const std::vector<int> &sched) { return evaluate_schedule(inst, sched); };
 
-        gene_gym::GAConfig ga_cfg;
+        gacha::GAConfig ga_cfg;
         ga_cfg.population_size = 50;
         ga_cfg.max_epochs = 250;
         ga_cfg.patience = 20;
         ga_cfg.seed = rng();
 
         auto t1 = std::chrono::steady_clock::now();
-        auto ga_res = gene_gym::GeneticAlgorithm::solve_discrete(
+        auto ga_res = gacha::GeneticAlgorithm::solve_discrete(
             task_count, 0, inst.executor_count - 1, eval, ga_cfg);
         auto t2 = std::chrono::steady_clock::now();
         const auto ga_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
 
-        gene_gym::WOAConfig woa_cfg;
+        gacha::WOAConfig woa_cfg;
         woa_cfg.population_size = 50;
         woa_cfg.max_epochs = 250;
         woa_cfg.patience = 20;
         woa_cfg.seed = rng();
 
         auto t3 = std::chrono::steady_clock::now();
-        auto woa_res = gene_gym::WhaleOptimization::solve_discrete(
+        auto woa_res = gacha::WhaleOptimization::solve_discrete(
             task_count, 0, inst.executor_count - 1, eval, woa_cfg);
         auto t4 = std::chrono::steady_clock::now();
         const auto woa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
 
-        gene_gym::HybridGAWOAConfig hgwa_cfg;
+        gacha::HybridGAWOAConfig hgwa_cfg;
         hgwa_cfg.population_size = 50;
         hgwa_cfg.max_epochs = 250;
         hgwa_cfg.switch_patience = 15;
@@ -209,19 +209,19 @@ int main(int argc, char **argv) {
         hgwa_cfg.seed = rng();
 
         auto t5 = std::chrono::steady_clock::now();
-        auto hgwa_res = gene_gym::HybridGAWOA::solve_discrete(
+        auto hgwa_res = gacha::HybridGAWOA::solve_discrete(
             task_count, 0, inst.executor_count - 1, eval, hgwa_cfg);
         auto t6 = std::chrono::steady_clock::now();
         const auto hgwa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
 
-        gene_gym::COEASConfig coeas_cfg;
+        gacha::COEASConfig coeas_cfg;
         coeas_cfg.population_size = 50;
         coeas_cfg.max_epochs = 150;
         coeas_cfg.patience = 20;
         coeas_cfg.seed = rng();
 
         auto t7 = std::chrono::steady_clock::now();
-        auto coeas_res = gene_gym::COEAS::solve_discrete(
+        auto coeas_res = gacha::COEAS::solve_discrete(
             task_count,
             0,
             inst.executor_count - 1,

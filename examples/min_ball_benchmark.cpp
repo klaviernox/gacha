@@ -1,6 +1,6 @@
-#include "gene_gym/metaheuristics/pso.hpp"
-#include "gene_gym/metaheuristics/sa.hpp"
-#include "gene_gym/utilities/svg.hpp"
+#include "gacha/metaheuristics/pso.hpp"
+#include "gacha/metaheuristics/sa.hpp"
+#include "gacha/utilities/svg.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -114,11 +114,11 @@ int main(int argc, char **argv) {
         csv << "dim,pso_radius,sa_radius,pso_ms,sa_ms,exact_3d\n";
     }
 
-    gene_gym::svg::SvgXYSeries pso_r_pts{"PSO", {}, "", true};
-    gene_gym::svg::SvgXYSeries sa_r_pts{"SA", {}, "", true};
-    gene_gym::svg::SvgXYSeries exact_pts{"3D Exact", {}, "", true};
-    gene_gym::svg::SvgXYSeries pso_ms_pts{"PSO", {}, "", true};
-    gene_gym::svg::SvgXYSeries sa_ms_pts{"SA", {}, "", true};
+    gacha::svg::SvgXYSeries pso_r_pts{"PSO", {}, "", true};
+    gacha::svg::SvgXYSeries sa_r_pts{"SA", {}, "", true};
+    gacha::svg::SvgXYSeries exact_pts{"3D Exact", {}, "", true};
+    gacha::svg::SvgXYSeries pso_ms_pts{"PSO", {}, "", true};
+    gacha::svg::SvgXYSeries sa_ms_pts{"SA", {}, "", true};
 
     std::mt19937 rng(seed);
     std::uniform_int_distribution<int> coord_dist(0, 999);
@@ -143,12 +143,12 @@ int main(int argc, char **argv) {
 
         // Continuous PSO
         auto t1 = std::chrono::steady_clock::now();
-        gene_gym::PSOConfig pso_cfg;
+        gacha::PSOConfig pso_cfg;
         pso_cfg.num_particles = 200;
         pso_cfg.max_epochs = 400;
         pso_cfg.patience = 20;
         pso_cfg.seed = rng();
-        auto pso_res = gene_gym::ParticleSwarm::solve_continuous(
+        auto pso_res = gacha::ParticleSwarm::solve_continuous(
             dim,
             0.0,
             1000.0,
@@ -161,11 +161,11 @@ int main(int argc, char **argv) {
 
         // Simulated Annealing (starting from centroid, scale step proportionally to T/T0)
         auto t3 = std::chrono::steady_clock::now();
-        gene_gym::SAConfig sa_cfg;
+        gacha::SAConfig sa_cfg;
         sa_cfg.initial_temp = 3000.0;
         sa_cfg.min_temp = 1e-4;
         sa_cfg.seed = rng();
-        auto sa_res = gene_gym::SimulatedAnnealing::solve<std::vector<double>, double>(
+        auto sa_res = gacha::SimulatedAnnealing::solve<std::vector<double>, double>(
             centroid,
             [&](const std::vector<double> &center) { return max_dist_sq(points, center); },
             [](double a, double b) { return a < b; },
@@ -178,7 +178,7 @@ int main(int argc, char **argv) {
                 }
                 return next;
             },
-            gene_gym::cooling::exponential(0.998),
+            gacha::cooling::exponential(0.998),
             sa_cfg);
         auto t4 = std::chrono::steady_clock::now();
         const auto sa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
@@ -213,17 +213,17 @@ int main(int argc, char **argv) {
     }
 
     if (!svg_path.empty()) {
-        std::vector<gene_gym::svg::SvgXYSeries> left_series = {pso_r_pts, sa_r_pts};
+        std::vector<gacha::svg::SvgXYSeries> left_series = {pso_r_pts, sa_r_pts};
         if (!exact_pts.points.empty()) {
             left_series.push_back(exact_pts);
         }
-        gene_gym::svg::SvgXYPanel left{"Enclosing Radius vs Dimension", "Dimension", "Radius",
+        gacha::svg::SvgXYPanel left{"Enclosing Radius vs Dimension", "Dimension", "Radius",
                                        left_series, false, true};
-        gene_gym::svg::SvgXYPanel right{"Runtime Scaling", "Dimension", "Runtime (ms)",
+        gacha::svg::SvgXYPanel right{"Runtime Scaling", "Dimension", "Runtime (ms)",
                                         {pso_ms_pts, sa_ms_pts}, false, true};
-        if (gene_gym::svg::save_svg(
+        if (gacha::svg::save_svg(
                 svg_path,
-                gene_gym::svg::render_dual_xy_chart(left, right, "Minimum Enclosing Ball Scaling"))) {
+                gacha::svg::render_dual_xy_chart(left, right, "Minimum Enclosing Ball Scaling"))) {
             std::cout << "Saved Min-Ball scaling SVG to " << svg_path << "\n";
         }
     }

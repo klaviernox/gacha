@@ -1,8 +1,8 @@
 #pragma once
 
 /**
- * @file gene_gym.hpp
- * @brief Umbrella header including all utilities, metaheuristics, and exact search solvers.
+ * @file gacha.hpp
+ * @brief Gacha (Global, Adaptive & Combinatorial Heuristic Algorithms) umbrella header.
  */
 
 // Utilities

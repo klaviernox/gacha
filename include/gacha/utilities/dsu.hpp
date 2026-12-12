@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 /**
  * @brief Disjoint Set Union (Union-Find) with path compression and union by size.
@@ -69,4 +69,4 @@ class DisjointSetUnion {
     int size_;
 };
 
-} // namespace gene_gym
+} // namespace gacha

@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym::web_json {
+namespace gacha::web_json {
 
 enum class Type { Null, Bool, Number, String, Array, Object };
 
@@ -377,4 +377,4 @@ inline std::string dump(const Value &v) {
     return oss.str();
 }
 
-} // namespace gene_gym::web_json
+} // namespace gacha::web_json

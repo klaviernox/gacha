@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gene_gym/gene_gym.hpp"
+#include "gacha/gacha.hpp"
 #include "mini_json.hpp"
 
 #include <algorithm>
@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym::web {
+namespace gacha::web {
 
 using ProgressFn = std::function<void(const std::string &stage, double progress, double best_score)>;
 
@@ -180,14 +180,14 @@ inline std::string solve_grid(const std::string &req_str, const ProgressFn &on_p
         const int rows = req.get("rows").as_int(11);
         const int cols = req.get("cols").as_int(11);
         const auto &grid_arr = req.get("grid").arr_val;
-        gene_gym::detail::require(rows > 1 && cols > 1, "Grid dimensions must be >= 2");
-        gene_gym::detail::require(static_cast<int>(grid_arr.size()) == rows, "Grid row count mismatch");
+        gacha::detail::require(rows > 1 && cols > 1, "Grid dimensions must be >= 2");
+        gacha::detail::require(static_cast<int>(grid_arr.size()) == rows, "Grid row count mismatch");
 
         std::vector<std::vector<bool>> passable(rows, std::vector<bool>(cols, true));
         std::vector<std::vector<bool>> hazards(rows, std::vector<bool>(cols, false));
         for (int r = 0; r < rows; ++r) {
             const std::string &row_str = grid_arr[r].as_string();
-            gene_gym::detail::require(static_cast<int>(row_str.size()) == cols,
+            gacha::detail::require(static_cast<int>(row_str.size()) == cols,
                                       "Grid column count mismatch");
             for (int c = 0; c < cols; ++c) {
                 passable[r][c] = (row_str[c] != '#');
@@ -197,7 +197,7 @@ inline std::string solve_grid(const std::string &req_str, const ProgressFn &on_p
 
         const auto &start_arr = req.get("start").arr_val;
         const auto &goal_arr = req.get("goal").arr_val;
-        gene_gym::detail::require(start_arr.size() >= 2 && goal_arr.size() >= 2,
+        gacha::detail::require(start_arr.size() >= 2 && goal_arr.size() >= 2,
                                   "Start and goal must be [row, col]");
         const GridCoord start{start_arr[0].as_int(0), start_arr[1].as_int(0)};
         const GridCoord goal{goal_arr[0].as_int(rows - 1), goal_arr[1].as_int(cols - 1)};
@@ -423,12 +423,12 @@ inline std::string solve_tsp(const std::string &req_str, const ProgressFn &on_pr
         const auto req = web_json::parse(req_str);
         const auto &cities_arr = req.get("cities").arr_val;
         const int n = static_cast<int>(cities_arr.size());
-        gene_gym::detail::require(n >= 3, "At least 3 cities are required for TSP");
+        gacha::detail::require(n >= 3, "At least 3 cities are required for TSP");
 
         std::vector<svg::SvgPoint2D> cities;
         cities.reserve(n);
         for (const auto &pt : cities_arr) {
-            gene_gym::detail::require(pt.arr_val.size() >= 2, "Each city must be [x, y]");
+            gacha::detail::require(pt.arr_val.size() >= 2, "Each city must be [x, y]");
             cities.push_back({pt.arr_val[0].as_double(), pt.arr_val[1].as_double()});
         }
 
@@ -919,7 +919,7 @@ inline std::string solve_min_ball(const std::string &req_str, const ProgressFn &
     try {
         const auto req = web_json::parse(req_str);
         const auto &pts_arr = req.get("points").arr_val;
-        gene_gym::detail::require(pts_arr.size() >= 2, "At least 2 points are required for Min-Ball");
+        gacha::detail::require(pts_arr.size() >= 2, "At least 2 points are required for Min-Ball");
 
         std::vector<svg::SvgPoint2D> points;
         points.reserve(pts_arr.size());
@@ -928,7 +928,7 @@ inline std::string solve_min_ball(const std::string &req_str, const ProgressFn &
         double min_y = std::numeric_limits<double>::max();
         double max_y = std::numeric_limits<double>::lowest();
         for (const auto &p : pts_arr) {
-            gene_gym::detail::require(p.arr_val.size() >= 2, "Each point must be [x, y]");
+            gacha::detail::require(p.arr_val.size() >= 2, "Each point must be [x, y]");
             const double x = p.arr_val[0].as_double();
             const double y = p.arr_val[1].as_double();
             min_x = std::min(min_x, x);
@@ -1077,7 +1077,7 @@ inline std::string export_svg(const std::string &req_str) {
                 paths.push_back(std::move(gp));
             }
             const std::string title = req.get("title").as_string().empty()
-                                          ? "gene-gym GridMOAStar Export"
+                                          ? "Gacha GridMOAStar Export"
                                           : req.get("title").as_string();
             svg_out = svg::render_grid_paths(rows, cols, passable,
                                              {st[0].as_int(), st[1].as_int()},
@@ -1093,7 +1093,7 @@ inline std::string export_svg(const std::string &req_str) {
                 tour.push_back(idx.as_int());
             }
             const std::string title = req.get("title").as_string().empty()
-                                          ? "gene-gym TSP Tour"
+                                          ? "Gacha TSP Tour"
                                           : req.get("title").as_string();
             svg_out = svg::render_tsp_tour(cities, tour, title);
         } else if (kind == "convergence") {
@@ -1156,4 +1156,4 @@ inline std::string export_svg(const std::string &req_str) {
     }
 }
 
-} // namespace gene_gym::web
+} // namespace gacha::web

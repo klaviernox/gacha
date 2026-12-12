@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 struct WOAConfig {
     int population_size = 40;
@@ -506,4 +506,4 @@ class HybridGAWOA {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

@@ -1,7 +1,7 @@
-#include "gene_gym/metaheuristics/nsga2.hpp"
-#include "gene_gym/utilities/benchmarks.hpp"
-#include "gene_gym/utilities/graph_generator.hpp"
-#include "gene_gym/utilities/svg.hpp"
+#include "gacha/metaheuristics/nsga2.hpp"
+#include "gacha/utilities/benchmarks.hpp"
+#include "gacha/utilities/graph_generator.hpp"
+#include "gacha/utilities/svg.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -43,14 +43,14 @@ int main(int argc, char **argv) {
     };
 
     // --- Part 1: Continuous Bi-Objective ZDT1 & ZDT3 ---
-    gene_gym::NSGA2Config cfg;
+    gacha::NSGA2Config cfg;
     cfg.population_size = 80;
     cfg.max_epochs = max_epochs;
     cfg.seed = seed;
 
     const auto t0 = std::chrono::steady_clock::now();
     const auto zdt1_res =
-        gene_gym::NSGA2::solve_continuous(dim, 0.0, 1.0, gene_gym::benchmarks::zdt1, cfg);
+        gacha::NSGA2::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt1, cfg);
     const auto t1 = std::chrono::steady_clock::now();
 
     double zdt1_err = 0.0;
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
 
     const auto t2 = std::chrono::steady_clock::now();
     const auto zdt3_res =
-        gene_gym::NSGA2::solve_continuous(dim, 0.0, 1.0, gene_gym::benchmarks::zdt3, cfg);
+        gacha::NSGA2::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt3, cfg);
     const auto t3 = std::chrono::steady_clock::now();
 
     constexpr double kTenPi = 31.4159265358979323846;
@@ -107,8 +107,8 @@ int main(int argc, char **argv) {
     }
 
     if (!svg_path.empty()) {
-        std::vector<gene_gym::svg::SvgPoint2D> pts;
-        std::vector<gene_gym::svg::SvgPoint2D> ref;
+        std::vector<gacha::svg::SvgPoint2D> pts;
+        std::vector<gacha::svg::SvgPoint2D> ref;
         const bool is_zdt1 = (svg_problem == "zdt1");
         const auto &src = is_zdt1 ? zdt1_res.pareto_front : zdt3_res.pareto_front;
         for (const auto &sol : src) {
@@ -124,24 +124,24 @@ int main(int argc, char **argv) {
         }
         // Keep only non-dominated reference samples for ZDT3
         if (!is_zdt1) {
-            std::vector<gene_gym::pareto::CostVector> raw;
+            std::vector<gacha::pareto::CostVector> raw;
             for (const auto &p : ref) {
                 raw.push_back({p.x, p.y});
             }
-            const auto nd = gene_gym::pareto::filter_nondominated(raw);
+            const auto nd = gacha::pareto::filter_nondominated(raw);
             ref.clear();
             for (const auto &v : nd) {
                 ref.push_back({v[0], v[1]});
             }
         }
-        gene_gym::svg::SvgPlotOptions opts;
+        gacha::svg::SvgPlotOptions opts;
         opts.title = std::string("NSGA-II on 10D ") + (is_zdt1 ? "ZDT1" : "ZDT3") +
                      " Pareto Front";
         opts.x_label = "f1";
         opts.y_label = "f2";
-        if (gene_gym::svg::save_svg(
+        if (gacha::svg::save_svg(
                 svg_path,
-                gene_gym::svg::render_pareto_front(
+                gacha::svg::render_pareto_front(
                     pts, ref, opts, "NSGA-II (pop=80)", "Analytical PF*"))) {
             std::cout << "Saved Pareto front SVG to " << svg_path << "\n";
         }
@@ -150,10 +150,10 @@ int main(int argc, char **argv) {
     // --- Part 2: Bi-Objective TSP (Distance vs Risk/Toll) ---
     const int n_cities = 12;
     std::mt19937 rng(seed);
-    const auto dist_mat = gene_gym::graph::weighted_complete_graph(n_cities, 10, 100, rng);
-    const auto risk_mat = gene_gym::graph::weighted_complete_graph(n_cities, 1, 50, rng);
+    const auto dist_mat = gacha::graph::weighted_complete_graph(n_cities, 10, 100, rng);
+    const auto risk_mat = gacha::graph::weighted_complete_graph(n_cities, 1, 50, rng);
 
-    gene_gym::NSGA2Config tsp_cfg;
+    gacha::NSGA2Config tsp_cfg;
     tsp_cfg.population_size = 80;
     tsp_cfg.max_epochs = 200;
     tsp_cfg.crossover_rate = 0.85;
@@ -161,9 +161,9 @@ int main(int argc, char **argv) {
     tsp_cfg.seed = seed;
 
     const auto t4 = std::chrono::steady_clock::now();
-    const auto tsp_res = gene_gym::NSGA2::solve_permutation(
+    const auto tsp_res = gacha::NSGA2::solve_permutation(
         n_cities,
-        [&](const std::vector<int> &tour) -> gene_gym::pareto::CostVector {
+        [&](const std::vector<int> &tour) -> gacha::pareto::CostVector {
             double total_d = 0.0;
             double total_r = 0.0;
             for (int i = 0; i < n_cities; ++i) {
@@ -177,11 +177,11 @@ int main(int argc, char **argv) {
         tsp_cfg);
     const auto t5 = std::chrono::steady_clock::now();
 
-    std::vector<gene_gym::pareto::CostVector> raw_pts;
+    std::vector<gacha::pareto::CostVector> raw_pts;
     for (const auto &sol : tsp_res.pareto_front) {
         raw_pts.push_back(sol.objectives);
     }
-    const auto unique_pts = gene_gym::pareto::filter_nondominated(raw_pts);
+    const auto unique_pts = gacha::pareto::filter_nondominated(raw_pts);
 
     std::cout << "\n=== Part 2: NSGA-II Bi-Objective TSP (" << n_cities << " Cities) ===\n";
     std::cout << "Solved in " << std::fixed << std::setprecision(2) << ms(t4, t5)

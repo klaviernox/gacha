@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 /**
  * @brief Unified result structure returned by all single-objective optimizers.
@@ -50,4 +50,4 @@ template <typename Fn, typename... Args>
     }
 }
 
-} // namespace gene_gym
+} // namespace gacha
