@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../utilities/bounds.hpp"
 #include "ga.hpp"
 
 #include <algorithm>
@@ -18,6 +19,8 @@ struct WOAConfig {
     int max_epochs = 300;
     int patience = 30;
     double spiral_b = 1.0;
+    ContinuousBounds bounds{};
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -25,6 +28,7 @@ struct ContinuousWOAResult {
     double best_value = 0.0;
     std::vector<double> best_position;
     int converged_epoch = 0;
+    std::vector<double> history{};
 };
 
 namespace detail {
@@ -168,6 +172,7 @@ class WhaleOptimization {
             for (int d = 0; d < dimension; ++d) {
                 whales[i][d] = pos_dist(rng);
             }
+            apply_bounds(whales[i], config.bounds);
             scores[i] = fitness(whales[i]);
             if (scores[i] < best_score) {
                 best_score = scores[i];
@@ -177,6 +182,10 @@ class WhaleOptimization {
 
         int stagnation = 0;
         int converged_epoch = 0;
+        std::vector<double> history;
+        if (config.record_history) {
+            history.reserve(config.max_epochs);
+        }
 
         for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
             const double prev_best = best_score;
@@ -217,11 +226,16 @@ class WhaleOptimization {
                     }
                 }
 
+                apply_bounds(whales[i], config.bounds);
                 scores[i] = fitness(whales[i]);
                 if (scores[i] < best_score) {
                     best_score = scores[i];
                     best_pos = whales[i];
                 }
+            }
+
+            if (config.record_history) {
+                history.push_back(best_score);
             }
 
             if (best_score < prev_best - 1e-9) {
@@ -235,7 +249,7 @@ class WhaleOptimization {
             }
         }
 
-        return ContinuousWOAResult{best_score, std::move(best_pos), converged_epoch};
+        return ContinuousWOAResult{best_score, std::move(best_pos), converged_epoch, std::move(history)};
     }
 
     /**
@@ -259,6 +273,10 @@ class WhaleOptimization {
         auto best = population.front();
         int last_improved_epoch = 0;
         int total_epochs = 0;
+        std::vector<Score> history;
+        if (config.record_history) {
+            history.reserve(config.max_epochs);
+        }
 
         for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
             total_epochs = epoch;
@@ -275,13 +293,18 @@ class WhaleOptimization {
             if (is_better(epoch_best.score, best.score)) {
                 best = std::move(epoch_best);
                 last_improved_epoch = epoch;
-            } else if (config.patience > 0 && (epoch - last_improved_epoch) >= config.patience) {
+            }
+            if (config.record_history) {
+                history.push_back(best.score);
+            }
+            if (!is_better(best.score, best.score) && epoch != last_improved_epoch &&
+                config.patience > 0 && (epoch - last_improved_epoch) >= config.patience) {
                 break;
             }
         }
 
         return GAResult<std::vector<int>, Score>{
-            best.score, std::move(best.genome), last_improved_epoch, total_epochs};
+            best.score, std::move(best.genome), last_improved_epoch, total_epochs, std::move(history)};
     }
 };
 
@@ -293,6 +316,7 @@ struct HybridGAWOAConfig {
     double crossover_rate = 0.9;
     double mutation_rate = 0.2;
     double spiral_b = 1.0;
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -335,6 +359,10 @@ class HybridGAWOA {
         int phase_stagnation = 0;
         int total_epochs = 0;
         bool use_ga = true;
+        std::vector<Score> history;
+        if (config.record_history) {
+            history.reserve(config.max_epochs);
+        }
 
         std::vector<Individual> combined;
         combined.reserve(config.population_size * 2);
@@ -392,7 +420,13 @@ class HybridGAWOA {
                 if (!use_ga && unit_dist(rng) < 0.6) {
                     use_ga = true;
                 }
+                if (config.record_history) {
+                    history.push_back(best.score);
+                }
             } else {
+                if (config.record_history) {
+                    history.push_back(best.score);
+                }
                 ++phase_stagnation;
                 if (config.stop_patience > 0 && (epoch - last_improved_epoch) >= config.stop_patience) {
                     break;
@@ -405,7 +439,7 @@ class HybridGAWOA {
         }
 
         return GAResult<std::vector<int>, Score>{
-            best.score, std::move(best.genome), last_improved_epoch, total_epochs};
+            best.score, std::move(best.genome), last_improved_epoch, total_epochs, std::move(history)};
     }
 };
 

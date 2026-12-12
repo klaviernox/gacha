@@ -498,6 +498,132 @@ void test_pareto_and_moastar() {
     }
 }
 
+void test_bounds_benchmarks_de_tabu_and_history() {
+    // 1. Standard benchmark functions
+    GGYM_CHECK(std::abs(gene_gym::benchmarks::sphere({0.0, 0.0, 0.0})) < 1e-12);
+    GGYM_CHECK(std::abs(gene_gym::benchmarks::rastrigin({0.0, 0.0, 0.0})) < 1e-12);
+    GGYM_CHECK(std::abs(gene_gym::benchmarks::rosenbrock({1.0, 1.0, 1.0})) < 1e-12);
+    GGYM_CHECK(std::abs(gene_gym::benchmarks::ackley({0.0, 0.0, 0.0})) < 1e-12);
+
+    // 2. Bounds clamping & reflection
+    {
+        std::vector<double> pos{-2.5, 5.5, 0.3};
+        std::vector<double> vel{-1.0, 2.0, 0.5};
+        gene_gym::apply_bounds(pos, gene_gym::ContinuousBounds::clamp(-1.0, 3.0), &vel);
+        GGYM_CHECK(pos[0] == -1.0 && vel[0] == 0.0);
+        GGYM_CHECK(pos[1] == 3.0 && vel[1] == 0.0);
+        GGYM_CHECK(pos[2] == 0.3 && vel[2] == 0.5);
+
+        std::vector<double> rpos{-1.5, 3.5};
+        std::vector<double> rvel{-1.0, 2.0};
+        gene_gym::apply_bounds(rpos, gene_gym::ContinuousBounds::reflect(-1.0, 3.0), &rvel);
+        GGYM_CHECK(std::abs(rpos[0] - (-0.5)) < 1e-9 && rvel[0] == 1.0);
+        GGYM_CHECK(std::abs(rpos[1] - 2.5) < 1e-9 && rvel[1] == -2.0);
+    }
+
+    // 3. Bounded PSO / WOA / DE with convergence history on Sphere & Rastrigin
+    const auto bounds = gene_gym::ContinuousBounds::clamp(-5.12, 5.12);
+    auto check_nonincreasing = [](const std::vector<double> &hist) {
+        GGYM_CHECK(!hist.empty());
+        for (std::size_t i = 1; i < hist.size(); ++i) {
+            GGYM_CHECK(hist[i] <= hist[i - 1] + 1e-12);
+        }
+    };
+
+    gene_gym::PSOConfig pso_cfg;
+    pso_cfg.num_particles = 40;
+    pso_cfg.max_epochs = 250;
+    pso_cfg.patience = 0;
+    pso_cfg.bounds = bounds;
+    pso_cfg.record_history = true;
+    pso_cfg.seed = 42;
+    auto pso_res = gene_gym::ContinuousPSO::minimize(
+        4, gene_gym::benchmarks::sphere, -5.12, 5.12, pso_cfg);
+    GGYM_CHECK(pso_res.best_value < 1e-2);
+    for (double x : pso_res.best_position) {
+        GGYM_CHECK(x >= -5.12 && x <= 5.12);
+    }
+    check_nonincreasing(pso_res.history);
+
+    gene_gym::WOAConfig woa_cfg;
+    woa_cfg.population_size = 40;
+    woa_cfg.max_epochs = 250;
+    woa_cfg.patience = 0;
+    woa_cfg.bounds = gene_gym::ContinuousBounds::reflect(-5.12, 5.12);
+    woa_cfg.record_history = true;
+    woa_cfg.seed = 42;
+    auto woa_res = gene_gym::WhaleOptimization::minimize(
+        4, gene_gym::benchmarks::sphere, -5.12, 5.12, woa_cfg);
+    GGYM_CHECK(woa_res.best_value < 1e-2);
+    for (double x : woa_res.best_position) {
+        GGYM_CHECK(x >= -5.12 && x <= 5.12);
+    }
+    check_nonincreasing(woa_res.history);
+
+    gene_gym::DEConfig de_cfg;
+    de_cfg.population_size = 50;
+    de_cfg.max_epochs = 400;
+    de_cfg.patience = 0;
+    de_cfg.crossover_rate = 0.3;
+    de_cfg.bounds = bounds;
+    de_cfg.record_history = true;
+    de_cfg.seed = 42;
+    auto de_res = gene_gym::DifferentialEvolution::minimize(
+        5, gene_gym::benchmarks::rastrigin, -5.12, 5.12, de_cfg);
+    GGYM_CHECK(de_res.best_value < 1e-2);
+    for (double x : de_res.best_position) {
+        GGYM_CHECK(x >= -5.12 && x <= 5.12);
+    }
+    check_nonincreasing(de_res.history);
+
+    gene_gym::DEConfig deb_cfg;
+    deb_cfg.population_size = 50;
+    deb_cfg.max_epochs = 400;
+    deb_cfg.patience = 0;
+    deb_cfg.strategy = gene_gym::DEStrategy::Best1Bin;
+    deb_cfg.bounds = gene_gym::ContinuousBounds::clamp(-32.768, 32.768);
+    deb_cfg.seed = 42;
+    auto deb_res = gene_gym::DifferentialEvolution::minimize(
+        5, gene_gym::benchmarks::ackley, -32.768, 32.768, deb_cfg);
+    GGYM_CHECK(deb_res.best_value < 1e-6);
+
+    // 4. Tabu Search on bipartite K_{4,4} Max-Cut (optimal cut = 16) + history monotonicity
+    std::mt19937 rng(7);
+    auto k44 = gene_gym::graph::bipartite_graph(8, rng);
+    int max_possible = 0;
+    for (const auto &adj : k44) {
+        max_possible += static_cast<int>(adj.size());
+    }
+    max_possible /= 2;
+
+    gene_gym::TabuConfig tabu_cfg;
+    tabu_cfg.max_iterations = 100;
+    tabu_cfg.patience = 25;
+    tabu_cfg.tabu_tenure = 3;
+    tabu_cfg.record_history = true;
+    tabu_cfg.seed = 7;
+
+    auto tabu_res = gene_gym::TabuSearch::solve(
+        std::vector<int>{0, 1, 0, 1, 0, 1, 0, 1},
+        [&](const std::vector<int> &p) { return gene_gym::detail::evaluate_cut(k44, p); },
+        [](int a, int b) { return a > b; },
+        [](const std::vector<int> &p, int, std::mt19937 &) {
+            std::vector<gene_gym::TabuNeighbor<std::vector<int>, int>> nb;
+            for (int u = 0; u < static_cast<int>(p.size()); ++u) {
+                auto cand = p;
+                cand[u] = 1 - cand[u];
+                nb.push_back({std::move(cand), u});
+            }
+            return nb;
+        },
+        tabu_cfg);
+    GGYM_CHECK(tabu_res.best_score == max_possible);
+    GGYM_CHECK(!tabu_res.history.empty());
+    for (std::size_t i = 1; i < tabu_res.history.size(); ++i) {
+        GGYM_CHECK(tabu_res.history[i] >= tabu_res.history[i - 1]);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -511,6 +637,7 @@ int main() {
     test_coeas();
     test_permutation_ga_and_hlns();
     test_pareto_and_moastar();
+    test_bounds_benchmarks_de_tabu_and_history();
     std::cout << "All gene-gym tests passed!\n";
     return 0;
 }

@@ -16,6 +16,7 @@ struct GAConfig {
     int patience = 20; // Early stop after `patience` epochs without improvement (<= 0 disables)
     double crossover_rate = 0.9;
     double mutation_rate = 0.2;
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -25,6 +26,7 @@ struct GAResult {
     Genome best_genome;
     int converged_epoch = 0;
     int total_epochs = 0;
+    std::vector<Score> history{};
 };
 
 namespace detail {
@@ -140,6 +142,10 @@ class GeneticAlgorithm {
         Individual best = population.front();
         int last_improved_epoch = 0;
         int total_epochs = 0;
+        std::vector<Score> history;
+        if (config.record_history) {
+            history.reserve(config.max_epochs);
+        }
 
         std::vector<Individual> combined;
         combined.reserve(config.population_size * 2);
@@ -175,13 +181,17 @@ class GeneticAlgorithm {
                 best = population.front();
                 last_improved_epoch = epoch;
             }
+            if (config.record_history) {
+                history.push_back(best.score);
+            }
 
             if (config.patience > 0 && (epoch - last_improved_epoch) >= config.patience) {
                 break;
             }
         }
 
-        return GAResult<Genome, Score>{best.score, std::move(best.genome), last_improved_epoch, total_epochs};
+        return GAResult<Genome, Score>{
+            best.score, std::move(best.genome), last_improved_epoch, total_epochs, std::move(history)};
     }
 
     /**

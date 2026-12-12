@@ -19,6 +19,7 @@ struct ACOConfig {
     double beta = 3.0;
     double persistence = 0.9; // Pheromone retention factor per epoch (1 - evaporation)
     double q = 1.0;           // Pheromone deposit constant
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -26,6 +27,7 @@ struct ACOResult {
     int best_length = 0;
     std::vector<int> best_path;
     int converged_epoch = 0;
+    std::vector<int> history{};
 };
 
 /**
@@ -101,6 +103,9 @@ class AntColonyTSP {
 
         ACOResult result;
         result.best_length = std::numeric_limits<int>::max();
+        if (config.record_history) {
+            result.history.reserve(config.epochs);
+        }
 
         std::vector<std::vector<int>> ant_paths(config.ant_count);
         std::vector<int> ant_lengths(config.ant_count, 0);
@@ -193,6 +198,10 @@ class AntColonyTSP {
                     tau[u][v] += deposit;
                     tau[v][u] += deposit;
                 }
+            }
+
+            if (config.record_history) {
+                result.history.push_back(result.best_length);
             }
         }
 

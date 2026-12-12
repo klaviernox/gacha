@@ -15,6 +15,7 @@ namespace gene_gym {
 struct LNSConfig {
     int max_iterations = 500;
     int patience = 50;
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -24,6 +25,7 @@ struct LNSResult {
     State best_state;
     int converged_iteration = 0;
     int total_iterations = 0;
+    std::vector<Score> history{};
 };
 
 /**
@@ -47,6 +49,10 @@ class LargeNeighborhoodSearch {
 
         int converged_iter = 0;
         int total_iters = 0;
+        std::vector<Score> history;
+        if (config.record_history) {
+            history.reserve(config.max_iterations);
+        }
 
         for (int iter = 1; iter <= config.max_iterations; ++iter) {
             total_iters = iter;
@@ -63,12 +69,17 @@ class LargeNeighborhoodSearch {
                 }
             }
 
+            if (config.record_history) {
+                history.push_back(best_score);
+            }
+
             if (config.patience > 0 && (iter - converged_iter) >= config.patience) {
                 break;
             }
         }
 
-        return LNSResult<State, Score>{best_score, std::move(best), converged_iter, total_iters};
+        return LNSResult<State, Score>{
+            best_score, std::move(best), converged_iter, total_iters, std::move(history)};
     }
 };
 
@@ -80,6 +91,7 @@ struct HLNSConfig {
     double crossover_rate = 0.75;
     double mutation_rate = 0.15;
     double trace_decay = 0.5;
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -209,6 +221,10 @@ class TraceGuidedHLNS {
 
         int converged_epoch = 0;
         int total_epochs = 0;
+        std::vector<Score> history;
+        if (config.record_history) {
+            history.reserve(config.max_epochs);
+        }
         std::vector<Individual> offspring;
         offspring.reserve(config.population_size * 2);
 
@@ -259,16 +275,21 @@ class TraceGuidedHLNS {
             elites.assign(offspring.begin(), offspring.begin() + elite_cap);
             update_trace();
 
-            if (is_better(elites.front().score, best.score)) {
+            const bool improved = is_better(elites.front().score, best.score);
+            if (improved) {
                 best = elites.front();
                 converged_epoch = epoch;
-            } else if (config.patience > 0 && (epoch - converged_epoch) >= config.patience) {
+            }
+            if (config.record_history) {
+                history.push_back(best.score);
+            }
+            if (!improved && config.patience > 0 && (epoch - converged_epoch) >= config.patience) {
                 break;
             }
         }
 
         return GAResult<std::vector<int>, Score>{
-            best.score, std::move(best.perm), converged_epoch, total_epochs};
+            best.score, std::move(best.perm), converged_epoch, total_epochs, std::move(history)};
     }
 };
 

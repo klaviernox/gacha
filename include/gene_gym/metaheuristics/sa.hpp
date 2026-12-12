@@ -5,6 +5,7 @@
 #include <functional>
 #include <random>
 #include <utility>
+#include <vector>
 
 namespace gene_gym {
 
@@ -12,6 +13,7 @@ struct SAConfig {
     double initial_temp = 3000.0;
     double min_temp = 1e-12;
     int max_iterations = 0; // 0 means unlimited (stop by min_temp)
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -20,6 +22,7 @@ struct SAResult {
     Score best_score;
     State best_state;
     int iterations = 0;
+    std::vector<Score> history{};
 };
 
 namespace cooling {
@@ -71,6 +74,10 @@ class SimulatedAnnealing {
 
         double temperature = config.initial_temp;
         int iter = 0;
+        std::vector<Score> history;
+        if (config.record_history && config.max_iterations > 0) {
+            history.reserve(config.max_iterations);
+        }
 
         while (temperature > config.min_temp) {
             if (config.max_iterations > 0 && iter >= config.max_iterations) {
@@ -97,11 +104,15 @@ class SimulatedAnnealing {
                 }
             }
 
+            if (config.record_history) {
+                history.push_back(best_score);
+            }
+
             ++iter;
             temperature = schedule(temperature, iter);
         }
 
-        return SAResult<State, Score>{best_score, std::move(best_state), iter};
+        return SAResult<State, Score>{best_score, std::move(best_state), iter, std::move(history)};
     }
 };
 

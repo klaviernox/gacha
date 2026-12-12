@@ -6,6 +6,8 @@
  */
 
 // Utilities
+#include "utilities/benchmarks.hpp"
+#include "utilities/bounds.hpp"
 #include "utilities/dsu.hpp"
 #include "utilities/graph_generator.hpp"
 #include "utilities/pareto.hpp"
@@ -13,10 +15,12 @@
 // Metaheuristics
 #include "metaheuristics/aco.hpp"
 #include "metaheuristics/coeas.hpp"
+#include "metaheuristics/de.hpp"
 #include "metaheuristics/ga.hpp"
 #include "metaheuristics/hlns.hpp"
 #include "metaheuristics/pso.hpp"
 #include "metaheuristics/sa.hpp"
+#include "metaheuristics/tabu.hpp"
 #include "metaheuristics/woa.hpp"
 
 // Exact / Graph Search

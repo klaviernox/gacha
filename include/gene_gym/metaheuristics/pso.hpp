@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../utilities/bounds.hpp"
 #include "../utilities/graph_generator.hpp"
 #include "sa.hpp"
 
@@ -21,6 +22,8 @@ struct PSOConfig {
     double c1 = 1.49445;
     double c2 = 1.49445;
     double eps = 1e-6;
+    ContinuousBounds bounds{};
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -28,6 +31,7 @@ struct ContinuousPSOResult {
     double best_value = 0.0;
     std::vector<double> best_position;
     int converged_epoch = 0;
+    std::vector<double> history{};
 };
 
 /**
@@ -68,6 +72,7 @@ class ContinuousPSO {
                 p.pos[d] = pos_dist(rng);
                 p.vel[d] = vel_dist(rng);
             }
+            apply_bounds(p.pos, config.bounds, &p.vel);
             p.p_best_pos = p.pos;
             p.p_best = fitness(p.pos);
             if (p.p_best < g_best) {
@@ -78,6 +83,10 @@ class ContinuousPSO {
 
         int stagnation = 0;
         int converged_epoch = 0;
+        std::vector<double> history;
+        if (config.record_history) {
+            history.reserve(config.max_epochs);
+        }
 
         for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
             double best_before = g_best;
@@ -90,6 +99,7 @@ class ContinuousPSO {
                                config.c2 * r2 * (g_best_pos[d] - p.pos[d]);
                     p.pos[d] += p.vel[d];
                 }
+                apply_bounds(p.pos, config.bounds, &p.vel);
                 const double val = fitness(p.pos);
                 if (val < p.p_best) {
                     p.p_best = val;
@@ -99,6 +109,10 @@ class ContinuousPSO {
                     g_best = val;
                     g_best_pos = p.pos;
                 }
+            }
+
+            if (config.record_history) {
+                history.push_back(g_best);
             }
 
             if (best_before - g_best > config.eps) {
@@ -112,7 +126,7 @@ class ContinuousPSO {
             }
         }
 
-        return ContinuousPSOResult{g_best, std::move(g_best_pos), converged_epoch};
+        return ContinuousPSOResult{g_best, std::move(g_best_pos), converged_epoch, std::move(history)};
     }
 };
 
@@ -120,6 +134,7 @@ struct MaxCutResult {
     int max_cut = 0;
     std::vector<int> partition; // 0 or 1 per vertex
     int converged_epoch = 0;
+    std::vector<int> history{};
 };
 
 namespace detail {
@@ -235,10 +250,17 @@ class BinaryMaxCutPSO {
 
         int stagnation = 0;
         int converged_epoch = 0;
+        std::vector<int> history;
+        if (config.record_history) {
+            history.reserve(config.max_epochs);
+        }
 
         for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
             const int prev_best = g_best;
             detail::step_binary_pso(particles, adj, config, g_best, g_best_pos, rng);
+            if (config.record_history) {
+                history.push_back(g_best);
+            }
             if (g_best == prev_best) {
                 ++stagnation;
                 if (config.patience > 0 && stagnation >= config.patience) {
@@ -250,7 +272,7 @@ class BinaryMaxCutPSO {
             }
         }
 
-        return MaxCutResult{g_best, std::move(g_best_pos), converged_epoch};
+        return MaxCutResult{g_best, std::move(g_best_pos), converged_epoch, std::move(history)};
     }
 };
 
@@ -280,6 +302,10 @@ class HybridMaxCutPSO {
         const double log_max_temp = std::log2(config.sa.initial_temp + 1.0);
         int stagnation = 0;
         int converged_epoch = 0;
+        std::vector<int> history;
+        if (config.pso.record_history) {
+            history.reserve(config.pso.max_epochs);
+        }
 
         for (int epoch = 1; epoch <= config.pso.max_epochs; ++epoch) {
             const int prev_best = g_best;
@@ -288,6 +314,7 @@ class HybridMaxCutPSO {
             if (stagnation >= config.sa_trigger_patience) {
                 SAConfig sa_cfg = config.sa;
                 sa_cfg.seed = rng();
+                sa_cfg.record_history = false;
 
                 auto sa_res = SimulatedAnnealing::solve<std::vector<int>, int>(
                     g_best_pos,
@@ -313,6 +340,10 @@ class HybridMaxCutPSO {
                 }
             }
 
+            if (config.pso.record_history) {
+                history.push_back(g_best);
+            }
+
             if (g_best == prev_best) {
                 ++stagnation;
                 if (config.pso.patience > 0 && stagnation >= config.pso.patience) {
@@ -324,7 +355,7 @@ class HybridMaxCutPSO {
             }
         }
 
-        return MaxCutResult{g_best, std::move(g_best_pos), converged_epoch};
+        return MaxCutResult{g_best, std::move(g_best_pos), converged_epoch, std::move(history)};
     }
 };
 

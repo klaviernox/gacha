@@ -20,6 +20,7 @@ struct COEASConfig {
     double crossover_rate = 0.85;
     double mutation_rate = 0.2;
     int replacement_trials = 5;
+    bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
@@ -29,6 +30,7 @@ struct COEASResult {
     Genome best_genome;
     int converged_epoch = 0;
     int total_epochs = 0;
+    std::vector<double> history{};
 };
 
 namespace detail {
@@ -318,6 +320,10 @@ class COEAS {
         int converged_epoch = 0;
         int total_epochs = 0;
         int stagnation = 0;
+        std::vector<double> history;
+        if (config.record_history) {
+            history.reserve(config.max_epochs);
+        }
 
         const int half_pop = std::max(2, config.population_size / 2);
 
@@ -452,12 +458,17 @@ class COEAS {
                 }
             }
 
+            if (config.record_history) {
+                history.push_back(best.fitness);
+            }
+
             if (config.patience > 0 && stagnation >= config.patience) {
                 break;
             }
         }
 
-        return COEASResult<Genome>{best.fitness, std::move(best.genome), converged_epoch, total_epochs};
+        return COEASResult<Genome>{
+            best.fitness, std::move(best.genome), converged_epoch, total_epochs, std::move(history)};
     }
 
     /**
