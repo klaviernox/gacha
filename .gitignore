@@ -15,11 +15,7 @@ out/
 *.so
 *.dylib
 
-# Python cache
-__pycache__/
-*.pyc
-
-# Benchmark / plot outputs
+# Benchmark outputs
 *.csv
 *.png
 data*.txt

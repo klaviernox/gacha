@@ -130,23 +130,6 @@ inline web_json::Value coords_to_json(const std::vector<GridCoord> &coords) {
     return arr;
 }
 
-inline std::vector<double> eval_grid_path_objectives(const std::vector<GridCoord> &path,
-                                                     const GridMOAProblem &mo_prob) {
-    if (path.empty()) {
-        return {0.0, 0.0, 0.0};
-    }
-    std::vector<double> totals(3, 0.0);
-    for (const auto &cell : path) {
-        const auto &c = mo_prob.cell_costs[cell.row][cell.col];
-        if (c.size() >= 3) {
-            totals[0] += c[0];
-            totals[1] += c[1];
-            totals[2] += c[2];
-        }
-    }
-    return totals;
-}
-
 inline double tsp_tour_length(const std::vector<int> &perm,
                               const std::vector<std::vector<double>> &dist) {
     const int n = static_cast<int>(perm.size());

@@ -29,29 +29,19 @@ option(GENE_GYM_BUILD_TESTS "Build unit tests" ${GENE_GYM_IS_TOP_LEVEL})
 option(GENE_GYM_INSTALL "Generate CMake install targets" ${GENE_GYM_IS_TOP_LEVEL})
 
 if(GENE_GYM_BUILD_EXAMPLES)
-    add_executable(tsp_benchmark examples/tsp_benchmark.cpp)
-    target_link_libraries(tsp_benchmark PRIVATE gene_gym::gene_gym)
-
-    add_executable(min_ball_benchmark examples/min_ball_benchmark.cpp)
-    target_link_libraries(min_ball_benchmark PRIVATE gene_gym::gene_gym)
-
-    add_executable(max_cut_benchmark examples/max_cut_benchmark.cpp)
-    target_link_libraries(max_cut_benchmark PRIVATE gene_gym::gene_gym)
-
-    add_executable(knapsack_sa examples/knapsack_sa.cpp)
-    target_link_libraries(knapsack_sa PRIVATE gene_gym::gene_gym)
-
-    add_executable(scheduling_ga_woa examples/scheduling_ga_woa.cpp)
-    target_link_libraries(scheduling_ga_woa PRIVATE gene_gym::gene_gym)
-
-    add_executable(grid_routing_benchmark examples/grid_routing_benchmark.cpp)
-    target_link_libraries(grid_routing_benchmark PRIVATE gene_gym::gene_gym)
-
-    add_executable(continuous_benchmark examples/continuous_benchmark.cpp)
-    target_link_libraries(continuous_benchmark PRIVATE gene_gym::gene_gym)
-
-    add_executable(mo_benchmark examples/mo_benchmark.cpp)
-    target_link_libraries(mo_benchmark PRIVATE gene_gym::gene_gym)
+    foreach(example_name IN ITEMS
+        tsp_benchmark
+        min_ball_benchmark
+        max_cut_benchmark
+        knapsack_sa
+        scheduling_ga_woa
+        grid_routing_benchmark
+        continuous_benchmark
+        mo_benchmark
+    )
+        add_executable(${example_name} "examples/${example_name}.cpp")
+        target_link_libraries(${example_name} PRIVATE gene_gym::gene_gym)
+    endforeach()
 endif()
 
 if(GENE_GYM_BUILD_TESTS)
