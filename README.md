@@ -1,56 +1,57 @@
 # gene-gym
 
-A header-only C++17 library of classic heuristic and metaheuristic optimization algorithms, refactored from computational intelligence coursework into a clean, modular codebase.
+A zero-dependency, header-only C++17 library of classic heuristic, metaheuristic, and exact graph search optimization algorithms, refactored from computational intelligence coursework into a clean, modular codebase.
 
 ## Features
 
-- **Genetic Algorithm (`include/gene_gym/ga.hpp`)**
-  - Generic $(\mu + \lambda)$ elitist `GeneticAlgorithm::solve`, discrete integer-vector wrapper `solve_discrete`, and permutation wrapper `solve_permutation` (Order Crossover + swap/2-opt mutation)
-- **Large Neighborhood Search & Trace-Guided HLNS (`include/gene_gym/hlns.hpp`)**
-  - Generic `LargeNeighborhoodSearch::solve` (Destroy-and-Repair)
-  - `TraceGuidedHLNS::solve_permutation` combining permutation GA with an elite edge-transition trace matrix and roulette-wheel Destroy-and-Repair local search
-- **Dual-Population Cooperative Evolutionary Algorithm (`include/gene_gym/coeas.hpp`)**
-  - `COEAS::solve` and `COEAS::solve_discrete` co-evolving a strict main population, a relaxed helper population, and an elite archive with cross-population knowledge transfer
-- **Whale Optimization & Hybrid GA+WOA (`include/gene_gym/woa.hpp`)**
-  - `WhaleOptimization::minimize` (continuous) and `WhaleOptimization::solve_discrete` (discrete integer-vector)
-  - `HybridGAWOA::solve_discrete` (HGWA) combining GA evolution with WOA exploration/spiral updates on stagnation
-- **Simulated Annealing (`include/gene_gym/sa.hpp`)**
-  - Generic `SimulatedAnnealing::solve<State, Score>` supporting arbitrary state and objective types
-  - Built-in cooling schedules: `exponential`, `linear`, `inverse`, `quick`, and `logarithmic`
-- **Ant Colony Optimization (`include/gene_gym/aco.hpp`)**
-  - `AntColonyTSP::solve` (Ant System) and `nearest_neighbor_tsp` baseline for Traveling Salesperson instances
-- **Particle Swarm Optimization (`include/gene_gym/pso.hpp`)**
-  - `ContinuousPSO::minimize` for continuous multidimensional optimization
-  - `BinaryMaxCutPSO::solve` for discrete Max-Cut optimization
-  - `HybridMaxCutPSO::solve` combining binary PSO with Simulated Annealing local refinement
-- **Graph & Data Structure Utilities (`include/gene_gym/dsu.hpp`, `include/gene_gym/graph_generator.hpp`)**
-  - `DisjointSetUnion` with path compression and union by size
-  - Random tree, random connected graph, sparse graph, bipartite graph, complete graph, and weighted TSP graph generators
+- **Exact Search (`include/gene_gym/search/moastar.hpp`)**
+  - `GridMOAStar::solve` — NAMOA\*-style Multi-Objective A\* on 4-neighbor obstacle grids with optional mandatory keypoints, Tarjan dead-end trimming, corridor contraction, backward Dijkstra + Kruskal MST admissible heuristic, and Pareto dominance pruning
+- **Metaheuristics (`include/gene_gym/metaheuristics/`)**
+  - `GeneticAlgorithm` (`ga.hpp`) — Generic $(\mu + \lambda)$ elitist `solve`, discrete integer-vector `solve_discrete`, and permutation `solve_permutation` (Order Crossover + swap/2-opt mutation)
+  - `LargeNeighborhoodSearch` & `TraceGuidedHLNS` (`hlns.hpp`) — Generic Destroy-and-Repair LNS and trace-guided permutation GA + roulette-wheel HLNS
+  - `COEAS` (`coeas.hpp`) — Dual-population Cooperative Evolutionary Algorithm ($P_C + P_D + EA$) for constrained/hybrid search
+  - `WhaleOptimization` & `HybridGAWOA` (`woa.hpp`) — Continuous `minimize`, discrete `solve_discrete`, and hybrid GA+WOA (`HGWA`)
+  - `SimulatedAnnealing` (`sa.hpp`) — Generic `solve<State, Score>` with `exponential`, `linear`, `inverse`, `quick`, and `logarithmic` cooling schedules
+  - `AntColonyTSP` (`aco.hpp`) — Ant System solver and `nearest_neighbor_tsp` baseline for TSP
+  - `ContinuousPSO`, `BinaryMaxCutPSO`, `HybridMaxCutPSO` (`pso.hpp`) — Continuous PSO and binary/hybrid PSO+SA for Max-Cut
+- **Utilities (`include/gene_gym/utilities/`)**
+  - `DisjointSetUnion` (`dsu.hpp`) — Path compression + union by size
+  - `graph::*` (`graph_generator.hpp`) — Random tree, connected graph, sparse graph, bipartite graph, complete graph, and weighted TSP graph generators
+  - `pareto::*` (`pareto.hpp`) — Arbitrary-dimension dominance predicates, `ParetoMap`, and non-dominated filtering
+- **Umbrella Header (`include/gene_gym/gene_gym.hpp`)**
+  - Single-include entry point pulling in all utilities, metaheuristics, and search solvers
 
 ## Directory Structure
 
 ```text
 gene-gym/
 ├── include/gene_gym/
-│   ├── aco.hpp               # Ant Colony Optimization (TSP) & nearest-neighbor greedy
-│   ├── coeas.hpp             # Dual-population Cooperative Evolutionary Algorithm (COEAS)
-│   ├── dsu.hpp               # Disjoint Set Union
-│   ├── ga.hpp                # Elitist Genetic Algorithm (discrete & permutation)
-│   ├── graph_generator.hpp   # Random graph & TSP matrix generators
-│   ├── hlns.hpp              # Large Neighborhood Search & Trace-Guided HLNS
-│   ├── pso.hpp               # Continuous PSO, Binary Max-Cut PSO, Hybrid PSO+SA
-│   ├── sa.hpp                # Generic Simulated Annealing & cooling schedules
-│   └── woa.hpp               # Whale Optimization Algorithm & Hybrid GA+WOA (HGWA)
+│   ├── gene_gym.hpp                   # Umbrella header (includes all modules)
+│   ├── utilities/
+│   │   ├── dsu.hpp                    # Disjoint Set Union
+│   │   ├── graph_generator.hpp        # Random graph & TSP matrix generators
+│   │   └── pareto.hpp                 # Pareto dominance & ParetoMap front
+│   ├── metaheuristics/
+│   │   ├── aco.hpp                    # Ant Colony Optimization (TSP) & greedy NN
+│   │   ├── coeas.hpp                  # Dual-population Cooperative EA (COEAS)
+│   │   ├── ga.hpp                     # Elitist GA (generic, discrete, permutation)
+│   │   ├── hlns.hpp                   # Large Neighborhood Search & Trace-Guided HLNS
+│   │   ├── pso.hpp                    # Continuous PSO, Binary & Hybrid Max-Cut PSO
+│   │   ├── sa.hpp                     # Generic Simulated Annealing & cooling schedules
+│   │   └── woa.hpp                    # Whale Optimization & Hybrid GA+WOA (HGWA)
+│   └── search/
+│       └── moastar.hpp                # Multi-Objective A* (Grid + Mandatory Keypoints)
 ├── examples/
-│   ├── tsp_benchmark.cpp     # Exact DP vs Greedy vs SA vs ACO vs PermGA vs HLNS on TSP
-│   ├── min_ball_benchmark.cpp# PSO vs SA (+ 3D ternary search) on Minimum Enclosing Ball
-│   ├── max_cut_benchmark.cpp # Binary PSO vs Hybrid PSO+SA on Max-Cut
-│   ├── knapsack_sa.cpp       # SA vs Exact DP on 0/1 Knapsack
-│   └── scheduling_ga_woa.cpp # GA vs WOA vs HGWA vs COEAS on synthetic task scheduling
+│   ├── tsp_benchmark.cpp              # Exact DP vs Greedy vs SA vs ACO vs Perm-GA vs HLNS on TSP
+│   ├── grid_routing_benchmark.cpp     # Exact GridMOAStar vs Perm-GA vs HLNS + 3-obj Pareto front
+│   ├── min_ball_benchmark.cpp         # PSO vs SA (+ 3D ternary search) on Minimum Enclosing Ball
+│   ├── max_cut_benchmark.cpp          # Binary PSO vs Hybrid PSO+SA on Max-Cut
+│   ├── knapsack_sa.cpp                # SA vs Exact DP on 0/1 Knapsack
+│   └── scheduling_ga_woa.cpp          # GA vs WOA vs HGWA vs COEAS on synthetic task scheduling
 ├── tests/
-│   └── test_all.cpp          # Unit tests for all algorithms and utilities
+│   └── test_all.cpp                   # Unit tests for all algorithms and utilities
 ├── scripts/
-│   └── plot_results.py       # Plot CSV outputs produced by benchmarks
+│   └── plot_results.py                # Plot CSV outputs produced by benchmarks
 ├── CMakeLists.txt
 └── LICENSE
 ```
@@ -71,6 +72,7 @@ Each benchmark prints a summary table to stdout (some optionally export CSV for 
 
 ```bash
 ./build/tsp_benchmark --min-n 5 --max-n 16 --csv tsp.csv
+./build/grid_routing_benchmark
 ./build/min_ball_benchmark --min-dim 3 --max-dim 30 --csv min_ball.csv
 ./build/max_cut_benchmark --min-n 5 --max-n 50 --csv max_cut.csv
 ./build/knapsack_sa

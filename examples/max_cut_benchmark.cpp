@@ -1,5 +1,5 @@
-#include "gene_gym/graph_generator.hpp"
-#include "gene_gym/pso.hpp"
+#include "gene_gym/utilities/graph_generator.hpp"
+#include "gene_gym/metaheuristics/pso.hpp"
 
 #include <chrono>
 #include <fstream>

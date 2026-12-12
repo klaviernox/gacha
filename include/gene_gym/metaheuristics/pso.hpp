@@ -1,6 +1,6 @@
 #pragma once
 
-#include "graph_generator.hpp"
+#include "../utilities/graph_generator.hpp"
 #include "sa.hpp"
 
 #include <cassert>

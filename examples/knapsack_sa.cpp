@@ -1,4 +1,4 @@
-#include "gene_gym/sa.hpp"
+#include "gene_gym/metaheuristics/sa.hpp"
 
 #include <algorithm>
 #include <iostream>

@@ -1,6 +1,6 @@
-#include "gene_gym/coeas.hpp"
-#include "gene_gym/ga.hpp"
-#include "gene_gym/woa.hpp"
+#include "gene_gym/metaheuristics/coeas.hpp"
+#include "gene_gym/metaheuristics/ga.hpp"
+#include "gene_gym/metaheuristics/woa.hpp"
 
 #include <algorithm>
 #include <chrono>

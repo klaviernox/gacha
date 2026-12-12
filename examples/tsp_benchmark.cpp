@@ -1,8 +1,8 @@
-#include "gene_gym/aco.hpp"
-#include "gene_gym/ga.hpp"
-#include "gene_gym/graph_generator.hpp"
-#include "gene_gym/hlns.hpp"
-#include "gene_gym/sa.hpp"
+#include "gene_gym/metaheuristics/aco.hpp"
+#include "gene_gym/metaheuristics/ga.hpp"
+#include "gene_gym/utilities/graph_generator.hpp"
+#include "gene_gym/metaheuristics/hlns.hpp"
+#include "gene_gym/metaheuristics/sa.hpp"
 
 #include <algorithm>
 #include <chrono>

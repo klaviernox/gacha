@@ -1,12 +1,4 @@
-#include "gene_gym/aco.hpp"
-#include "gene_gym/coeas.hpp"
-#include "gene_gym/dsu.hpp"
-#include "gene_gym/ga.hpp"
-#include "gene_gym/graph_generator.hpp"
-#include "gene_gym/hlns.hpp"
-#include "gene_gym/pso.hpp"
-#include "gene_gym/sa.hpp"
-#include "gene_gym/woa.hpp"
+#include "gene_gym/gene_gym.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -398,6 +390,114 @@ void test_permutation_ga_and_hlns() {
     GGYM_CHECK(lns_res.best_score == 0);
 }
 
+void test_pareto_and_moastar() {
+    // 1. Pareto utilities
+    const gene_gym::pareto::CostVector a{2.0, 3.0};
+    const gene_gym::pareto::CostVector b{2.0, 4.0};
+    const gene_gym::pareto::CostVector c{3.0, 2.0};
+    GGYM_CHECK(gene_gym::pareto::strictly_dominates(a, b));
+    GGYM_CHECK(!gene_gym::pareto::strictly_dominates(a, a));
+    GGYM_CHECK(gene_gym::pareto::weakly_dominates(a, a));
+    GGYM_CHECK(!gene_gym::pareto::strictly_dominates(a, c));
+
+    auto front = gene_gym::pareto::filter_nondominated({a, b, c, a});
+    GGYM_CHECK(front.size() == 2);
+    GGYM_CHECK(front[0] == a && front[1] == c);
+
+    // 2. Unreachable grid
+    gene_gym::GridMOAProblem blocked;
+    blocked.rows = 3;
+    blocked.cols = 3;
+    blocked.start = {0, 0};
+    blocked.goal = {2, 2};
+    blocked.passable = {
+        {true, true, false},
+        {true, false, true},
+        {false, true, true},
+    };
+    auto blocked_res = gene_gym::GridMOAStar::solve(blocked);
+    GGYM_CHECK(!blocked_res.solvable);
+    GGYM_CHECK(blocked_res.solutions.empty());
+
+    // 3. Multi-objective grid with shortcut vs safe detour vs strictly dominated corridor + dead-end
+    // Row 0: S(1,0)  .(1,0)  .(1,0)  G(1,0)
+    // Row 1: .(1,0)  #       #       .(1,0)
+    // Row 2: .(1,0)  H(1,1)  .(1,0)  .(1,0)  -> dead-end at (3,0) should be trimmed
+    // Row 3: .(1,0)  #       #       #
+    gene_gym::GridMOAProblem mo;
+    mo.rows = 4;
+    mo.cols = 4;
+    mo.start = {0, 0};
+    mo.goal = {0, 3};
+    mo.passable = {
+        {true, true, true, true},
+        {true, false, false, true},
+        {true, true, true, true},
+        {true, false, false, false},
+    };
+    mo.cell_costs.assign(4, std::vector<std::vector<double>>(4, {1.0, 0.0}));
+    mo.cell_costs[2][1] = {1.0, 1.0}; // Hazard on lower route
+    mo.keypoints = {{2, 2}};          // Mandatory keypoint forces going via lower route or detour:
+    //Wait: top direct is len 4, safe; via keypoint (2,2) routes:
+    // Route A: (0,0)->(1,0)->(2,0)->(2,1)[H]->(2,2)[K]->(2,3)->(1,3)->(0,3) : len 8, hazard 1
+    // Wait: let's add a safe longer loop? Even better, compare WITHOUT keypoint first, or add upper loop:
+    // Actually with keypoint at (2,2), Route B goes via top corridor down right side to (2,2) and back!
+    // (0,0)->(0,1)->(0,2)->(0,3)->(1,3)->(2,3)->(2,2)[K]->(2,3)->(1,3)->(0,3): len 10, hazard 0!
+    // Look! Route A = {8, 1}, Route B = {10, 0} -> genuine 2-point Pareto front!
+    auto mo_res = gene_gym::GridMOAStar::solve(mo);
+    GGYM_CHECK(mo_res.solvable);
+    GGYM_CHECK(mo_res.completed);
+    GGYM_CHECK(mo_res.solutions.size() == 2);
+    GGYM_CHECK((mo_res.solutions[0].objectives == std::vector<double>{8.0, 1.0}));
+    GGYM_CHECK((mo_res.solutions[1].objectives == std::vector<double>{10.0, 0.0}));
+
+    // Validate reconstructed paths are 4-connected, passable, visit keypoint, and match objective cost.
+    for (const auto &group : mo_res.solutions) {
+        GGYM_CHECK(!group.paths.empty());
+        for (const auto &path : group.paths) {
+            GGYM_CHECK(path.front() == mo.start);
+            GGYM_CHECK(path.back() == mo.goal);
+            bool saw_key = false;
+            std::vector<double> sum_cost(2, 0.0);
+            for (std::size_t idx = 0; idx < path.size(); ++idx) {
+                const auto pt = path[idx];
+                GGYM_CHECK(mo.passable[pt.row][pt.col]);
+                if (pt == mo.keypoints[0]) {
+                    saw_key = true;
+                }
+                sum_cost[0] += mo.cell_costs[pt.row][pt.col][0];
+                sum_cost[1] += mo.cell_costs[pt.row][pt.col][1];
+                if (idx > 0) {
+                    const int dr = std::abs(pt.row - path[idx - 1].row);
+                    const int dc = std::abs(pt.col - path[idx - 1].col);
+                    GGYM_CHECK(dr + dc == 1);
+                }
+            }
+            GGYM_CHECK(saw_key);
+            GGYM_CHECK(sum_cost == group.objectives);
+        }
+    }
+
+    // 4. >=3 keypoints triggers Kruskal MST branch in heuristic
+    gene_gym::GridMOAProblem multi_kp;
+    multi_kp.rows = 5;
+    multi_kp.cols = 5;
+    multi_kp.start = {0, 0};
+    multi_kp.goal = {4, 4};
+    multi_kp.passable.assign(5, std::vector<bool>(5, true));
+    multi_kp.passable[2][2] = false;
+    multi_kp.keypoints = {{0, 4}, {4, 0}, {1, 3}, {3, 1}};
+    auto kp_res = gene_gym::GridMOAStar::solve(multi_kp, {1, 0});
+    GGYM_CHECK(kp_res.solvable);
+    GGYM_CHECK(kp_res.solutions.size() == 1);
+    GGYM_CHECK(kp_res.solutions[0].paths.size() == 1);
+    const auto &kp_path = kp_res.solutions[0].paths[0];
+    GGYM_CHECK(static_cast<double>(kp_path.size()) == kp_res.solutions[0].objectives[0]);
+    for (const auto &kp : multi_kp.keypoints) {
+        GGYM_CHECK(std::find(kp_path.begin(), kp_path.end(), kp) != kp_path.end());
+    }
+}
+
 } // namespace
 
 int main() {
@@ -410,6 +510,7 @@ int main() {
     test_ga_and_woa();
     test_coeas();
     test_permutation_ga_and_hlns();
+    test_pareto_and_moastar();
     std::cout << "All gene-gym tests passed!\n";
     return 0;
 }
