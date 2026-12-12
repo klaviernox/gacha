@@ -1,7 +1,8 @@
 #pragma once
 
+#include "validation.hpp"
+
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <vector>
 
@@ -41,7 +42,7 @@ inline void apply_bounds(std::vector<double> &position,
     if (bounds.mode == BoundaryMode::Unconstrained) {
         return;
     }
-    assert(bounds.low <= bounds.high);
+    detail::require(bounds.low <= bounds.high, "apply_bounds: bounds.low must be <= bounds.high");
 
     const std::size_t dim = position.size();
     const double lo = bounds.low;

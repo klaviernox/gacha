@@ -2,6 +2,7 @@
 
 #include "../utilities/bounds.hpp"
 #include "../utilities/result.hpp"
+#include "../utilities/validation.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -42,10 +43,15 @@ class DifferentialEvolution {
         double init_high,
         EvalFn &&fitness,
         const DEConfig &config = {}) {
-        assert(dimension > 0);
-        assert(config.population_size >= 4 && config.max_epochs > 0);
-        assert(config.mutation_factor > 0.0 && config.crossover_rate >= 0.0 &&
-               config.crossover_rate <= 1.0);
+        detail::require(dimension > 0,
+                        "DifferentialEvolution::solve_continuous: dimension must be > 0");
+        detail::require(init_low < init_high,
+                        "DifferentialEvolution::solve_continuous: init_low must be < init_high");
+        detail::require(config.population_size >= 4 && config.max_epochs > 0,
+                        "DifferentialEvolution: population_size must be >= 4 and max_epochs > 0");
+        detail::require(config.mutation_factor > 0.0 && config.crossover_rate >= 0.0 &&
+                            config.crossover_rate <= 1.0,
+                        "DifferentialEvolution: invalid mutation_factor or crossover_rate");
 
         std::mt19937 rng(config.seed);
         std::uniform_real_distribution<double> pos_dist(init_low, init_high);

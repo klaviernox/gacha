@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 #define GGYM_CHECK(cond)                                                                           \
@@ -134,20 +135,35 @@ void test_aco_tsp() {
         {100, 100, 1, 0, 1},
         {1, 100, 100, 1, 0},
     };
+    auto eval_tour = [&](const std::vector<int> &tour) {
+        int total = 0;
+        for (std::size_t i = 0; i < tour.size(); ++i) {
+            total += dist[tour[i]][tour[(i + 1) % tour.size()]];
+        }
+        return total;
+    };
+
     gene_gym::ACOConfig cfg;
     cfg.ant_count = 20;
-    cfg.epochs = 20;
-    cfg.patience = 5;
+    cfg.max_epochs = 25;
+    cfg.patience = 8;
+    cfg.record_history = true;
     cfg.seed = 42;
 
-    auto res = gene_gym::AntColonyTSP::solve(dist, cfg);
+    auto res = gene_gym::AntColony::solve_permutation(
+        5, eval_tour, cfg, gene_gym::AntColony::heuristic_from_costs(dist));
     GGYM_CHECK(res.best_score == 5);
     GGYM_CHECK(res.best_solution.size() == 5);
+    GGYM_CHECK(!res.history.empty());
     std::vector<int> sorted = res.best_solution;
     std::sort(sorted.begin(), sorted.end());
     for (int i = 0; i < 5; ++i) {
         GGYM_CHECK(sorted[i] == i);
     }
+
+    // Also works as domain-agnostic permutation optimizer without any heuristic matrix
+    auto blind_res = gene_gym::AntColony::solve_permutation(5, eval_tour, cfg);
+    GGYM_CHECK(blind_res.best_score == 5);
 }
 
 void test_continuous_pso() {
@@ -157,7 +173,7 @@ void test_continuous_pso() {
     cfg.patience = 25;
     cfg.seed = 99;
 
-    auto res = gene_gym::ContinuousPSO::solve_continuous(
+    auto res = gene_gym::ParticleSwarm::solve_continuous(
         3,
         -20.0,
         20.0,
@@ -172,22 +188,66 @@ void test_continuous_pso() {
     GGYM_CHECK(res.best_score < 1e-2);
 }
 
+int evaluate_cut(const gene_gym::graph::AdjacencyList &adj, const std::vector<int> &partition) {
+    const int n = static_cast<int>(adj.size());
+    bool has_zero = false;
+    bool has_one = false;
+    for (int side : partition) {
+        if (side == 0) {
+            has_zero = true;
+        } else {
+            has_one = true;
+        }
+    }
+    if (!has_zero || !has_one) {
+        return -1;
+    }
+    int cut = 0;
+    for (int u = 0; u < n; ++u) {
+        for (int v : adj[u]) {
+            if (u < v && partition[u] != partition[v]) {
+                ++cut;
+            }
+        }
+    }
+    return cut;
+}
+
 void test_max_cut_pso() {
     auto k4 = gene_gym::graph::complete_graph(4);
+    auto eval_cut = [&](const std::vector<int> &part) { return evaluate_cut(k4, part); };
+
     gene_gym::PSOConfig pso_cfg;
     pso_cfg.num_particles = 20;
     pso_cfg.max_epochs = 100;
     pso_cfg.seed = 11;
 
-    auto naive_res = gene_gym::BinaryMaxCutPSO::solve(k4, pso_cfg);
+    auto naive_res = gene_gym::ParticleSwarm::solve_discrete(
+        4, 0, 1, eval_cut, std::greater<>{}, pso_cfg);
     GGYM_CHECK(naive_res.best_score == 4);
 
-    gene_gym::HybridMaxCutConfig hybrid_cfg;
+    gene_gym::HybridPSOSAConfig hybrid_cfg;
     hybrid_cfg.pso = pso_cfg;
     hybrid_cfg.sa.initial_temp = 200.0;
     hybrid_cfg.sa.min_temp = 1e-3;
-    auto hybrid_res = gene_gym::HybridMaxCutPSO::solve(k4, hybrid_cfg);
+    auto hybrid_res = gene_gym::HybridPSOSA::solve_discrete(
+        4, 0, 1, eval_cut, std::greater<>{}, hybrid_cfg);
     GGYM_CHECK(hybrid_res.best_score == 4);
+
+    // Multi-valued discrete minimization over [0, 3]^4
+    auto disc_min = gene_gym::ParticleSwarm::solve_discrete(
+        4,
+        0,
+        3,
+        [](const std::vector<int> &v) {
+            int s = 0;
+            for (int x : v) {
+                s += (x - 2) * (x - 2);
+            }
+            return s;
+        },
+        pso_cfg);
+    GGYM_CHECK(disc_min.best_score == 0);
 }
 
 void test_ga_and_woa() {
@@ -538,7 +598,7 @@ void test_bounds_benchmarks_de_tabu_and_history() {
     pso_cfg.bounds = bounds;
     pso_cfg.record_history = true;
     pso_cfg.seed = 42;
-    auto pso_res = gene_gym::ContinuousPSO::solve_continuous(
+    auto pso_res = gene_gym::ParticleSwarm::solve_continuous(
         4, bounds, gene_gym::benchmarks::sphere, pso_cfg);
     GGYM_CHECK(pso_res.best_score < 1e-2);
     for (double x : pso_res.best_solution) {
@@ -606,7 +666,7 @@ void test_bounds_benchmarks_de_tabu_and_history() {
 
     auto tabu_res = gene_gym::TabuSearch::solve(
         std::vector<int>{0, 1, 0, 1, 0, 1, 0, 1},
-        [&](const std::vector<int> &p) { return gene_gym::detail::evaluate_cut(k44, p); },
+        [&](const std::vector<int> &p) { return evaluate_cut(k44, p); },
         [](int a, int b) { return a > b; },
         [](const std::vector<int> &p, int, std::mt19937 &) {
             std::vector<gene_gym::TabuNeighbor<std::vector<int>, int>> nb;
@@ -825,7 +885,7 @@ void test_convenience_wrappers() {
         8,
         0,
         1,
-        [&](const std::vector<int> &p) { return gene_gym::detail::evaluate_cut(bip, p); },
+        [&](const std::vector<int> &p) { return evaluate_cut(bip, p); },
         std::greater<>{},
         tabu_perm_cfg);
     GGYM_CHECK(tabu_cut.best_score == bip_edges);
@@ -930,6 +990,81 @@ void test_convenience_wrappers() {
     GGYM_CHECK(std::abs(coeas_p_res.best_score - 1.0 / 6.0) < 1e-9);
 }
 
+void test_input_validation() {
+    auto expects_invalid = [](auto &&fn) {
+        bool threw = false;
+        try {
+            fn();
+        } catch (const std::invalid_argument &) {
+            threw = true;
+        }
+        GGYM_CHECK(threw);
+    };
+
+    expects_invalid([]() { gene_gym::DisjointSetUnion dsu(0); });
+    expects_invalid([]() {
+        std::vector<double> x{0.0};
+        gene_gym::apply_bounds(x, gene_gym::ContinuousBounds::clamp(5.0, -5.0));
+    });
+    expects_invalid([]() { (void)gene_gym::benchmarks::rosenbrock({1.0}); });
+    expects_invalid([]() { (void)gene_gym::benchmarks::ackley({}); });
+
+    auto dummy_cont = [](const std::vector<double> &) { return 0.0; };
+    auto dummy_disc = [](const std::vector<int> &) { return 0; };
+    auto dummy_mo = [](const std::vector<double> &) { return std::vector<double>{0.0, 0.0}; };
+
+    expects_invalid([&]() {
+        gene_gym::ParticleSwarm::solve_continuous(0, -1.0, 1.0, dummy_cont);
+    });
+    expects_invalid([&]() {
+        gene_gym::ParticleSwarm::solve_continuous(2, 5.0, 1.0, dummy_cont);
+    });
+    expects_invalid([&]() {
+        gene_gym::DifferentialEvolution::solve_continuous(0, -1.0, 1.0, dummy_cont);
+    });
+    expects_invalid([&]() {
+        gene_gym::DEConfig bad_de;
+        bad_de.population_size = 3;
+        gene_gym::DifferentialEvolution::solve_continuous(2, -1.0, 1.0, dummy_cont, bad_de);
+    });
+    expects_invalid([&]() {
+        gene_gym::GeneticAlgorithm::solve_discrete(3, 5, 1, dummy_disc);
+    });
+    expects_invalid([&]() {
+        gene_gym::WhaleOptimization::solve_discrete(3, 5, 1, dummy_disc);
+    });
+    expects_invalid([&]() {
+        gene_gym::AntColony::solve_permutation(1, dummy_disc);
+    });
+    expects_invalid([&]() {
+        gene_gym::SimulatedAnnealing::solve_permutation(1, dummy_disc);
+    });
+    expects_invalid([&]() {
+        gene_gym::TabuSearch::solve_permutation(1, dummy_disc);
+    });
+    expects_invalid([&]() {
+        gene_gym::NSGA2Config bad_nsga;
+        bad_nsga.population_size = 2;
+        gene_gym::NSGA2::solve_continuous(2, 0.0, 1.0, dummy_mo, bad_nsga);
+    });
+    expects_invalid([]() {
+        gene_gym::GridMOAProblem bad_grid;
+        bad_grid.rows = 0;
+        bad_grid.cols = 3;
+        (void)gene_gym::GridMOAStar::solve(bad_grid);
+    });
+    expects_invalid([]() {
+        gene_gym::GridMOAProblem bad_costs;
+        bad_costs.rows = 2;
+        bad_costs.cols = 2;
+        bad_costs.start = {0, 0};
+        bad_costs.goal = {1, 1};
+        bad_costs.passable.assign(2, std::vector<bool>(2, true));
+        bad_costs.cell_costs.assign(2, std::vector<std::vector<double>>(2, {-1.0}));
+        (void)gene_gym::GridMOAStar::solve(bad_costs);
+    });
+}
+
 } // namespace
 
 int main() {
@@ -946,6 +1081,7 @@ int main() {
     test_bounds_benchmarks_de_tabu_and_history();
     test_nsga2();
     test_convenience_wrappers();
+    test_input_validation();
     std::cout << "All gene-gym tests passed!\n";
     return 0;
 }

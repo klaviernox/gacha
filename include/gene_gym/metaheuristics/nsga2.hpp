@@ -3,6 +3,7 @@
 #include "../utilities/bounds.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/pareto.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -168,8 +169,8 @@ class NSGA2 {
                                      MutateFn &&mutate,
                                      const NSGA2Config &config = {},
                                      bool continuous_per_var_mutation = false) {
-        assert(config.population_size >= 4);
-        assert(config.max_epochs > 0);
+        detail::require(config.population_size >= 4 && config.max_epochs > 0,
+                        "NSGA2::solve: population_size must be >= 4 and max_epochs > 0");
 
         using Individual = detail::NSGA2Individual<Genome>;
         std::mt19937 rng(config.seed);
@@ -295,8 +296,8 @@ class NSGA2 {
                                                              double high,
                                                              EvalFn &&evaluate_objectives,
                                                              const NSGA2Config &config = {}) {
-        assert(dimension > 0);
-        assert(low < high);
+        detail::require(dimension > 0, "NSGA2::solve_continuous: dimension must be > 0");
+        detail::require(low < high, "NSGA2::solve_continuous: low must be < high");
 
         const ContinuousBounds eff_bounds =
             (config.bounds.mode == BoundaryMode::Unconstrained)
@@ -355,7 +356,7 @@ class NSGA2 {
     static NSGA2Result<std::vector<int>> solve_permutation(int n,
                                                            EvalFn &&evaluate_objectives,
                                                            const NSGA2Config &config = {}) {
-        assert(n > 1);
+        detail::require(n > 1, "NSGA2::solve_permutation: n must be > 1");
 
         auto init_fn = [n](std::mt19937 &rng) { return detail::random_permutation(n, rng); };
 
@@ -382,8 +383,8 @@ class NSGA2 {
                                                         int max_val,
                                                         EvalFn &&evaluate_objectives,
                                                         const NSGA2Config &config = {}) {
-        assert(dimension > 0);
-        assert(min_val <= max_val);
+        detail::require(dimension > 0, "NSGA2::solve_discrete: dimension must be > 0");
+        detail::require(min_val <= max_val, "NSGA2::solve_discrete: min_val must be <= max_val");
 
         auto init_fn = [dimension, min_val, max_val](std::mt19937 &rng) {
             return detail::random_discrete(dimension, min_val, max_val, rng);

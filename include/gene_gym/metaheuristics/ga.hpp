@@ -3,6 +3,7 @@
 #include "../utilities/bounds.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -47,8 +48,8 @@ class GeneticAlgorithm {
                                          CrossoverFn &&crossover,
                                          MutateFn &&mutate,
                                          const GAConfig &config = {}) {
-        assert(config.population_size > 1);
-        assert(config.max_epochs > 0);
+        detail::require(config.population_size > 1 && config.max_epochs > 0,
+                        "GeneticAlgorithm::solve: population_size must be > 1 and max_epochs > 0");
 
         struct Individual {
             Genome genome;
@@ -137,7 +138,8 @@ class GeneticAlgorithm {
         double high,
         EvalFn &&fitness,
         const GAConfig &config = {}) {
-        assert(dimension > 0 && low < high);
+        detail::require(dimension > 0, "GeneticAlgorithm::solve_continuous: dimension must be > 0");
+        detail::require(low < high, "GeneticAlgorithm::solve_continuous: low must be < high");
 
         const double per_var_mut = 1.0 / static_cast<double>(dimension);
         GAConfig eff_cfg = config;
@@ -204,8 +206,9 @@ class GeneticAlgorithm {
                                EvalFn &&evaluate,
                                BetterFn &&is_better,
                                const GAConfig &config = {}) {
-        assert(dimension > 0);
-        assert(min_val <= max_val);
+        detail::require(dimension > 0, "GeneticAlgorithm::solve_discrete: dimension must be > 0");
+        detail::require(min_val <= max_val,
+                        "GeneticAlgorithm::solve_discrete: min_val must be <= max_val");
 
         using ActualScore = std::conditional_t<
             std::is_void_v<Score>,
@@ -259,7 +262,7 @@ class GeneticAlgorithm {
                                   EvalFn &&evaluate,
                                   BetterFn &&is_better,
                                   const GAConfig &config = {}) {
-        assert(n > 1);
+        detail::require(n > 1, "GeneticAlgorithm::solve_permutation: n must be > 1");
 
         using ActualScore = std::conditional_t<
             std::is_void_v<Score>,

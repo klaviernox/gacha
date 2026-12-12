@@ -1,5 +1,7 @@
 #pragma once
 
+#include "validation.hpp"
+
 #include <cassert>
 #include <numeric>
 #include <utility>
@@ -12,8 +14,9 @@ namespace gene_gym {
  */
 class DisjointSetUnion {
   public:
-    explicit DisjointSetUnion(int size) : parent_(size), comp_size_(size, 1), components_(size), size_(size) {
-        assert(size > 0);
+    explicit DisjointSetUnion(int size)
+        : parent_(size > 0 ? size : 0), comp_size_(size > 0 ? size : 0, 1), components_(size), size_(size) {
+        detail::require(size > 0, "DisjointSetUnion: size must be > 0");
         std::iota(parent_.begin(), parent_.end(), 0);
     }
 

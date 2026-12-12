@@ -2,6 +2,7 @@
 
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -33,7 +34,8 @@ class LargeNeighborhoodSearch {
                                          BetterFn &&is_better,
                                          DestroyRepairFn &&destroy_and_repair,
                                          const LNSConfig &config = {}) {
-        assert(config.max_iterations > 0);
+        detail::require(config.max_iterations > 0,
+                        "LargeNeighborhoodSearch::solve: max_iterations must be > 0");
         std::mt19937 rng(config.seed);
 
         State current = initial_state;
@@ -105,15 +107,15 @@ class TraceGuidedHLNS {
                                   EvalFn &&evaluate,
                                   BetterFn &&is_better,
                                   const HLNSConfig &config = {}) {
-        assert(n > 1);
-        assert(config.population_size > 1);
+        detail::require(n > 1, "TraceGuidedHLNS::solve_permutation: n must be > 1");
+        detail::require(config.population_size > 1 && config.elite_size >= 1 &&
+                            config.max_epochs > 0,
+                        "TraceGuidedHLNS: invalid population_size, elite_size, or max_epochs");
 
         using ActualScore = std::conditional_t<
             std::is_void_v<Score>,
             std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
             Score>;
-        assert(config.elite_size >= 1);
-        assert(config.max_epochs > 0);
 
         struct Individual {
             std::vector<int> perm;

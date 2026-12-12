@@ -10,6 +10,36 @@
 #include <string>
 #include <vector>
 
+namespace {
+
+int evaluate_cut(const gene_gym::graph::AdjacencyList &adj, const std::vector<int> &partition) {
+    const int n = static_cast<int>(adj.size());
+    bool has_zero = false;
+    bool has_one = false;
+    for (int side : partition) {
+        if (side == 0) {
+            has_zero = true;
+        } else {
+            has_one = true;
+        }
+    }
+    if (!has_zero || !has_one) {
+        return -1;
+    }
+
+    int cut = 0;
+    for (int u = 0; u < n; ++u) {
+        for (int v : adj[u]) {
+            if (u < v && partition[u] != partition[v]) {
+                ++cut;
+            }
+        }
+    }
+    return cut;
+}
+
+} // namespace
+
 int main(int argc, char **argv) {
     int min_n = 5;
     int max_n = 50;
@@ -44,6 +74,7 @@ int main(int argc, char **argv) {
 
     for (int n = min_n; n <= max_n; ++n) {
         auto graph = gene_gym::graph::sparse_graph(n, rng);
+        auto eval_cut = [&](const std::vector<int> &part) { return evaluate_cut(graph, part); };
 
         gene_gym::PSOConfig pso_cfg;
         pso_cfg.num_particles = 40;
@@ -52,11 +83,12 @@ int main(int argc, char **argv) {
         pso_cfg.seed = rng();
 
         auto t1 = std::chrono::steady_clock::now();
-        auto naive_res = gene_gym::BinaryMaxCutPSO::solve(graph, pso_cfg);
+        auto naive_res = gene_gym::ParticleSwarm::solve_discrete(
+            n, 0, 1, eval_cut, std::greater<>{}, pso_cfg);
         auto t2 = std::chrono::steady_clock::now();
         const auto naive_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
 
-        gene_gym::HybridMaxCutConfig hybrid_cfg;
+        gene_gym::HybridPSOSAConfig hybrid_cfg;
         hybrid_cfg.pso = pso_cfg;
         hybrid_cfg.pso.seed = rng();
         hybrid_cfg.sa.initial_temp = 1000.0;
@@ -64,7 +96,8 @@ int main(int argc, char **argv) {
         hybrid_cfg.sa_trigger_patience = 4;
 
         auto t3 = std::chrono::steady_clock::now();
-        auto hybrid_res = gene_gym::HybridMaxCutPSO::solve(graph, hybrid_cfg);
+        auto hybrid_res = gene_gym::HybridPSOSA::solve_discrete(
+            n, 0, 1, eval_cut, std::greater<>{}, hybrid_cfg);
         auto t4 = std::chrono::steady_clock::now();
         const auto hybrid_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
 
@@ -76,12 +109,7 @@ int main(int argc, char **argv) {
 
         auto t5 = std::chrono::steady_clock::now();
         auto tabu_res = gene_gym::TabuSearch::solve_discrete(
-            n,
-            0,
-            1,
-            [&](const std::vector<int> &part) { return gene_gym::detail::evaluate_cut(graph, part); },
-            std::greater<>{},
-            tabu_cfg);
+            n, 0, 1, eval_cut, std::greater<>{}, tabu_cfg);
         auto t6 = std::chrono::steady_clock::now();
         const auto tabu_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
 

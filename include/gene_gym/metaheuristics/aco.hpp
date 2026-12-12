@@ -1,14 +1,15 @@
 #pragma once
 
 #include "../utilities/result.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <cstdint>
-#include <limits>
+#include <functional>
 #include <numeric>
 #include <random>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -16,132 +17,149 @@ namespace gene_gym {
 
 struct ACOConfig {
     int ant_count = 40;
-    int epochs = 50;
-    double alpha = 1.0;
-    double beta = 3.0;
+    int max_epochs = 60;
+    double alpha = 1.0;       // Pheromone exponent
+    double beta = 3.0;        // Heuristic desirability exponent
     double persistence = 0.9; // Pheromone retention factor per epoch (1 - evaporation)
-    double q = 1.0;           // Pheromone deposit constant
+    double q = 1.0;           // Base pheromone deposit factor
     int patience = 0;         // Early stop after `patience` epochs without improvement (<= 0 disables)
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
 
 /**
- * @brief Nearest-neighbor greedy heuristic for symmetric/asymmetric TSP.
+ * @brief Domain-agnostic Rank-Based Ant Colony Optimization (ACO) for permutation problems.
+ *
+ * Constructs permutations over {0, ..., n - 1} guided by learned edge pheromone trails and
+ * an optional pairwise heuristic desirability matrix (defaults to uniform 1.0 if omitted).
  */
-inline std::pair<int, std::vector<int>> nearest_neighbor_tsp(const std::vector<std::vector<int>> &dist,
-                                                             int start = 0) {
-    const int n = static_cast<int>(dist.size());
-    assert(n > 1);
-    assert(0 <= start && start < n);
-
-    std::vector<bool> visited(n, false);
-    std::vector<int> path;
-    path.reserve(n);
-
-    int cur = start;
-    visited[cur] = true;
-    path.push_back(cur);
-    int total_len = 0;
-
-    for (int step = 1; step < n; ++step) {
-        int next_city = -1;
-        int min_d = std::numeric_limits<int>::max();
-        for (int j = 0; j < n; ++j) {
-            if (!visited[j] && dist[cur][j] < min_d) {
-                min_d = dist[cur][j];
-                next_city = j;
-            }
-        }
-        assert(next_city != -1);
-        total_len += min_d;
-        cur = next_city;
-        visited[cur] = true;
-        path.push_back(cur);
-    }
-
-    total_len += dist[cur][start];
-    return {total_len, std::move(path)};
-}
-
-/**
- * @brief Ant Colony Optimization (Ant System) solver for TSP.
- */
-class AntColonyTSP {
+class AntColony {
   public:
-    static OptimizationResult<std::vector<int>, int> solve(
-        const std::vector<std::vector<int>> &dist,
-        const ACOConfig &config = {},
-        double initial_pheromone = -1.0) {
-        const int n = static_cast<int>(dist.size());
-        assert(n > 1);
-        assert(config.ant_count > 0 && config.epochs > 0);
-
-        if (initial_pheromone <= 0.0) {
-            const int greedy_len = std::max(1, nearest_neighbor_tsp(dist, 0).first);
-            initial_pheromone = static_cast<double>(config.ant_count) / static_cast<double>(greedy_len);
-        }
-
-        std::vector<std::vector<double>> tau(n, std::vector<double>(n, initial_pheromone));
+    /**
+     * @brief Builds an inverse-cost desirability matrix from any pairwise edge-cost matrix.
+     */
+    template <typename T>
+    static std::vector<std::vector<double>> heuristic_from_costs(
+        const std::vector<std::vector<T>> &cost_matrix) {
+        const int n = static_cast<int>(cost_matrix.size());
+        detail::require(n > 1, "AntColony::heuristic_from_costs: matrix size must be > 1");
         std::vector<std::vector<double>> eta(n, std::vector<double>(n, 0.0));
         for (int i = 0; i < n; ++i) {
+            detail::require(static_cast<int>(cost_matrix[i].size()) == n,
+                            "AntColony::heuristic_from_costs: cost matrix must be square");
             for (int j = 0; j < n; ++j) {
-                if (i != j && dist[i][j] > 0) {
-                    eta[i][j] = std::pow(1.0 / static_cast<double>(dist[i][j]), config.beta);
-                } else if (i != j && dist[i][j] == 0) {
+                if (i == j || cost_matrix[i][j] < 0) {
+                    eta[i][j] = 0.0;
+                } else if (cost_matrix[i][j] == 0) {
                     eta[i][j] = 1.0;
+                } else {
+                    eta[i][j] = 1.0 / static_cast<double>(cost_matrix[i][j]);
                 }
             }
         }
+        return eta;
+    }
 
-        std::mt19937 rng(config.seed);
-        std::uniform_int_distribution<int> city_dist(0, n - 1);
-        std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
+    template <typename Score = void,
+              typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, ACOConfig>, int> = 0>
+    static auto solve_permutation(int n,
+                                  EvalFn &&evaluate,
+                                  BetterFn &&is_better,
+                                  const ACOConfig &config = {},
+                                  const std::vector<std::vector<double>> &heuristic = {}) {
+        detail::require(n > 1, "AntColony::solve_permutation: n must be > 1");
+        detail::require(config.ant_count > 0, "AntColony: ant_count must be > 0");
+        detail::require(config.max_epochs > 0, "AntColony: max_epochs must be > 0");
+        detail::require(config.persistence > 0.0 && config.persistence <= 1.0,
+                        "AntColony: persistence must be in (0, 1]");
 
-        OptimizationResult<std::vector<int>, int> result;
-        result.best_score = std::numeric_limits<int>::max();
-        if (config.record_history) {
-            result.history.reserve(config.epochs);
+        if (!heuristic.empty()) {
+            detail::require(static_cast<int>(heuristic.size()) == n,
+                            "AntColony: heuristic matrix row count must equal n");
+            for (int i = 0; i < n; ++i) {
+                detail::require(static_cast<int>(heuristic[i].size()) == n,
+                                "AntColony: heuristic matrix must be square (n x n)");
+            }
         }
 
-        std::vector<std::vector<int>> ant_paths(config.ant_count);
-        std::vector<int> ant_lengths(config.ant_count, 0);
-        std::vector<double> weights(n, 0.0);
+        using ActualScore = std::conditional_t<
+            std::is_void_v<Score>,
+            std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
+            Score>;
 
-        for (int epoch = 1; epoch <= config.epochs; ++epoch) {
+        struct AntSolution {
+            std::vector<int> perm;
+            ActualScore score{};
+        };
+
+        std::vector<std::vector<double>> eta(n, std::vector<double>(n, 1.0));
+        if (!heuristic.empty()) {
+            for (int i = 0; i < n; ++i) {
+                for (int j = 0; j < n; ++j) {
+                    if (i == j || heuristic[i][j] <= 0.0) {
+                        eta[i][j] = 0.0;
+                    } else {
+                        eta[i][j] = std::pow(heuristic[i][j], config.beta);
+                    }
+                }
+            }
+        } else {
+            for (int i = 0; i < n; ++i) {
+                eta[i][i] = 0.0;
+            }
+        }
+
+        std::vector<std::vector<double>> tau(n, std::vector<double>(n, 1.0));
+        std::mt19937 rng(config.seed);
+        std::uniform_int_distribution<int> node_dist(0, n - 1);
+        std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
+
+        OptimizationResult<std::vector<int>, ActualScore> result;
+        if (config.record_history) {
+            result.history.reserve(config.max_epochs);
+        }
+
+        bool has_best = false;
+        std::vector<AntSolution> ants(config.ant_count);
+        std::vector<double> weights(n, 0.0);
+        const int elite_ranks = std::max(1, config.ant_count / 4);
+
+        for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
             result.total_steps = epoch;
+
             for (int k = 0; k < config.ant_count; ++k) {
-                auto &path = ant_paths[k];
-                path.clear();
-                path.reserve(n);
+                auto &perm = ants[k].perm;
+                perm.clear();
+                perm.reserve(n);
 
                 std::vector<bool> visited(n, false);
-                int cur = city_dist(rng);
+                int cur = node_dist(rng);
                 visited[cur] = true;
-                path.push_back(cur);
-                int tour_len = 0;
+                perm.push_back(cur);
 
                 for (int step = 1; step < n; ++step) {
                     double weight_sum = 0.0;
                     for (int j = 0; j < n; ++j) {
-                        if (visited[j] || dist[cur][j] < 0) {
+                        if (visited[j]) {
                             weights[j] = 0.0;
-                            continue;
+                        } else {
+                            weights[j] = std::pow(tau[cur][j], config.alpha) * eta[cur][j];
+                            weight_sum += weights[j];
                         }
-                        weights[j] = std::pow(tau[cur][j], config.alpha) * eta[cur][j];
-                        weight_sum += weights[j];
                     }
 
-                    int next_city = -1;
+                    int next_node = -1;
                     if (weight_sum <= 0.0) {
                         for (int j = 0; j < n; ++j) {
                             if (!visited[j]) {
-                                next_city = j;
+                                next_node = j;
                                 break;
                             }
                         }
                     } else {
-                        double r = unit_dist(rng) * weight_sum;
+                        const double r = unit_dist(rng) * weight_sum;
                         double acc = 0.0;
                         for (int j = 0; j < n; ++j) {
                             if (weights[j] <= 0.0) {
@@ -149,54 +167,61 @@ class AntColonyTSP {
                             }
                             acc += weights[j];
                             if (acc >= r) {
-                                next_city = j;
+                                next_node = j;
                                 break;
                             }
                         }
-                        if (next_city == -1) {
+                        if (next_node == -1) {
                             for (int j = n - 1; j >= 0; --j) {
                                 if (!visited[j]) {
-                                    next_city = j;
+                                    next_node = j;
                                     break;
                                 }
                             }
                         }
                     }
 
-                    assert(next_city != -1);
-                    tour_len += dist[cur][next_city];
-                    cur = next_city;
+                    cur = next_node;
                     visited[cur] = true;
-                    path.push_back(cur);
+                    perm.push_back(cur);
                 }
 
-                tour_len += dist[path.back()][path.front()];
-                ant_lengths[k] = tour_len;
-
-                if (tour_len < result.best_score) {
-                    result.best_score = tour_len;
-                    result.best_solution = path;
-                    result.converged_step = epoch;
-                }
+                ants[k].score = evaluate(perm);
             }
 
-            // Global pheromone evaporation and deposition
+            std::sort(ants.begin(), ants.end(), [&](const AntSolution &a, const AntSolution &b) {
+                return is_better(a.score, b.score);
+            });
+
+            if (!has_best || is_better(ants.front().score, result.best_score)) {
+                has_best = true;
+                result.best_score = ants.front().score;
+                result.best_solution = ants.front().perm;
+                result.converged_step = epoch;
+            }
+
+            // Evaporate pheromone trails
             for (int i = 0; i < n; ++i) {
                 for (int j = 0; j < n; ++j) {
-                    tau[i][j] *= config.persistence;
+                    tau[i][j] = std::max(1e-6, tau[i][j] * config.persistence);
                 }
             }
 
-            for (int k = 0; k < config.ant_count; ++k) {
-                const double deposit = config.q / static_cast<double>(std::max(1, ant_lengths[k]));
-                const auto &path = ant_paths[k];
+            auto deposit_perm = [&](const std::vector<int> &perm, double amount) {
                 for (int i = 0; i < n; ++i) {
-                    const int u = path[i];
-                    const int v = path[(i + 1) % n];
-                    tau[u][v] += deposit;
-                    tau[v][u] += deposit;
+                    const int u = perm[i];
+                    const int v = perm[(i + 1) % n];
+                    tau[u][v] += amount;
                 }
+            };
+
+            // Rank-based + elitist global-best pheromone reinforcement
+            for (int r = 0; r < elite_ranks; ++r) {
+                const double w = config.q * static_cast<double>(elite_ranks - r) /
+                                 static_cast<double>(elite_ranks);
+                deposit_perm(ants[r].perm, w);
             }
+            deposit_perm(result.best_solution, config.q);
 
             if (config.record_history) {
                 result.history.push_back(result.best_score);
@@ -208,6 +233,18 @@ class AntColonyTSP {
         }
 
         return result;
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_permutation(int n,
+                                  EvalFn &&evaluate,
+                                  const ACOConfig &config = {},
+                                  const std::vector<std::vector<double>> &heuristic = {}) {
+        return solve_permutation<void>(
+            n, std::forward<EvalFn>(evaluate), std::less<>{}, config, heuristic);
     }
 };
 

@@ -2,6 +2,7 @@
 
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -273,9 +274,9 @@ class COEAS {
                                      CrossoverFn &&crossover,
                                      MutateFn &&mutate,
                                      const COEASConfig &config = {}) {
-        assert(config.population_size >= 4);
-        assert(config.elite_archive_size >= 1);
-        assert(config.max_epochs > 0);
+        detail::require(config.population_size >= 4, "COEAS::solve: population_size must be >= 4");
+        detail::require(config.elite_archive_size >= 1, "COEAS::solve: elite_archive_size must be >= 1");
+        detail::require(config.max_epochs > 0, "COEAS::solve: max_epochs must be > 0");
 
         using Individual = detail::COEASIndividual<Genome>;
 
@@ -475,21 +476,15 @@ class COEAS {
                                                                        EvalOrigFn &&evaluate_original,
                                                                        EvalHelpFn &&evaluate_helper,
                                                                        const COEASConfig &config = {}) {
-        assert(dimension > 0);
-        assert(min_val <= max_val);
+        detail::require(dimension > 0, "COEAS::solve_discrete: dimension must be > 0");
+        detail::require(min_val <= max_val, "COEAS::solve_discrete: min_val must be <= max_val");
 
         auto init_fn = [&](std::mt19937 &rng) {
             return detail::random_discrete(dimension, min_val, max_val, rng);
         };
 
-        auto distance_fn = [&](const std::vector<int> &a, const std::vector<int> &b) {
-            int diff = 0;
-            for (int i = 0; i < dimension; ++i) {
-                if (a[i] != b[i]) {
-                    ++diff;
-                }
-            }
-            return static_cast<double>(diff) / static_cast<double>(dimension);
+        auto distance_fn = [](const std::vector<int> &a, const std::vector<int> &b) {
+            return detail::normalized_hamming_distance(a, b);
         };
 
         auto crossover_fn = [&](const std::vector<int> &a,
@@ -527,18 +522,12 @@ class COEAS {
         EvalOrigFn &&evaluate_original,
         EvalHelpFn &&evaluate_helper,
         const COEASConfig &config = {}) {
-        assert(n > 1);
+        detail::require(n > 1, "COEAS::solve_permutation: n must be > 1");
 
         auto init_fn = [n](std::mt19937 &rng) { return detail::random_permutation(n, rng); };
 
-        auto distance_fn = [n](const std::vector<int> &a, const std::vector<int> &b) {
-            int diff = 0;
-            for (int i = 0; i < n; ++i) {
-                if (a[i] != b[i]) {
-                    ++diff;
-                }
-            }
-            return static_cast<double>(diff) / static_cast<double>(n);
+        auto distance_fn = [](const std::vector<int> &a, const std::vector<int> &b) {
+            return detail::normalized_hamming_distance(a, b);
         };
 
         auto crossover_fn = [](const std::vector<int> &a,

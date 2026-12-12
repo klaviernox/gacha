@@ -2,6 +2,7 @@
 
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -43,8 +44,8 @@ class TabuSearch {
                       BetterFn &&is_better,
                       NeighborsFn &&generate_neighbors,
                       const TabuConfig &config = {}) {
-        assert(config.max_iterations > 0);
-        assert(config.tabu_tenure >= 0);
+        detail::require(config.max_iterations > 0, "TabuSearch::solve: max_iterations must be > 0");
+        detail::require(config.tabu_tenure >= 0, "TabuSearch::solve: tabu_tenure must be >= 0");
 
         using Score = std::decay_t<decltype(evaluate(initial_state))>;
         using NeighborVec =
@@ -136,7 +137,8 @@ class TabuSearch {
                                EvalFn &&evaluate,
                                BetterFn &&is_better,
                                const TabuConfig &config = {}) {
-        assert(dimension > 0 && min_val <= max_val);
+        detail::require(dimension > 0, "TabuSearch::solve_discrete: dimension must be > 0");
+        detail::require(min_val <= max_val, "TabuSearch::solve_discrete: min_val must be <= max_val");
 
         std::mt19937 init_rng(config.seed ^ 0x9e3779b9U);
         const std::vector<int> initial_state =
@@ -207,7 +209,7 @@ class TabuSearch {
                                   EvalFn &&evaluate,
                                   BetterFn &&is_better,
                                   const TabuConfig &config = {}) {
-        assert(n > 1);
+        detail::require(n > 1, "TabuSearch::solve_permutation: n must be > 1");
 
         std::mt19937 init_rng(config.seed ^ 0xc2b2ae35U);
         const std::vector<int> initial_state = detail::random_permutation(n, init_rng);
