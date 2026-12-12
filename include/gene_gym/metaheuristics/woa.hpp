@@ -7,8 +7,10 @@
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <random>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -255,25 +257,33 @@ class WhaleOptimization {
     /**
      * @brief Discrete WOA for integer-vector optimization in [min_val, max_val].
      */
-    template <typename Score, typename EvalFn, typename BetterFn>
-    static GAResult<std::vector<int>, Score> solve_discrete(int dimension,
-                                                            int min_val,
-                                                            int max_val,
-                                                            EvalFn &&evaluate,
-                                                            BetterFn &&is_better,
-                                                            const WOAConfig &config = {}) {
+    template <typename Score = void,
+              typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, WOAConfig>, int> = 0>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               BetterFn &&is_better,
+                               const WOAConfig &config = {}) {
         assert(dimension > 0);
         assert(min_val <= max_val);
         assert(config.population_size > 1 && config.max_epochs > 0);
 
+        using ActualScore = std::conditional_t<
+            std::is_void_v<Score>,
+            std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
+            Score>;
+
         std::mt19937 rng(config.seed);
-        auto population = detail::init_discrete_population<Score>(
+        auto population = detail::init_discrete_population<ActualScore>(
             config.population_size, dimension, min_val, max_val, evaluate, is_better, rng);
 
         auto best = population.front();
         int last_improved_epoch = 0;
         int total_epochs = 0;
-        std::vector<Score> history;
+        std::vector<ActualScore> history;
         if (config.record_history) {
             history.reserve(config.max_epochs);
         }
@@ -303,8 +313,21 @@ class WhaleOptimization {
             }
         }
 
-        return GAResult<std::vector<int>, Score>{
+        return GAResult<std::vector<int>, ActualScore>{
             best.score, std::move(best.genome), last_improved_epoch, total_epochs, std::move(history)};
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               const WOAConfig &config = {}) {
+        return solve_discrete<void>(
+            dimension, min_val, max_val, std::forward<EvalFn>(evaluate), std::less<>{}, config);
     }
 };
 
@@ -328,18 +351,25 @@ struct HybridGAWOAConfig {
  */
 class HybridGAWOA {
   public:
-    template <typename Score, typename EvalFn, typename BetterFn>
-    static GAResult<std::vector<int>, Score> solve_discrete(int dimension,
-                                                            int min_val,
-                                                            int max_val,
-                                                            EvalFn &&evaluate,
-                                                            BetterFn &&is_better,
-                                                            const HybridGAWOAConfig &config = {}) {
+    template <typename Score = void,
+              typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, HybridGAWOAConfig>, int> = 0>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               BetterFn &&is_better,
+                               const HybridGAWOAConfig &config = {}) {
         assert(dimension > 0);
         assert(min_val <= max_val);
         assert(config.population_size > 1 && config.max_epochs > 0);
 
-        using Individual = detail::DiscreteIndividual<Score>;
+        using ActualScore = std::conditional_t<
+            std::is_void_v<Score>,
+            std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
+            Score>;
+        using Individual = detail::DiscreteIndividual<ActualScore>;
 
         std::mt19937 rng(config.seed);
         std::uniform_int_distribution<int> val_dist(min_val, max_val);
@@ -347,7 +377,7 @@ class HybridGAWOA {
         std::uniform_int_distribution<int> pop_dist(0, config.population_size - 1);
         std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
 
-        auto population = detail::init_discrete_population<Score>(
+        auto population = detail::init_discrete_population<ActualScore>(
             config.population_size, dimension, min_val, max_val, evaluate, is_better, rng);
 
         auto cmp = [&](const Individual &a, const Individual &b) {
@@ -359,7 +389,7 @@ class HybridGAWOA {
         int phase_stagnation = 0;
         int total_epochs = 0;
         bool use_ga = true;
-        std::vector<Score> history;
+        std::vector<ActualScore> history;
         if (config.record_history) {
             history.reserve(config.max_epochs);
         }
@@ -388,7 +418,7 @@ class HybridGAWOA {
                     for (int &x : child) {
                         x = std::clamp(x, min_val, max_val);
                     }
-                    Score s = evaluate(child);
+                    ActualScore s = evaluate(child);
                     combined.push_back(Individual{std::move(child), s});
                 }
                 for (const auto &parent : population) {
@@ -438,8 +468,21 @@ class HybridGAWOA {
             }
         }
 
-        return GAResult<std::vector<int>, Score>{
+        return GAResult<std::vector<int>, ActualScore>{
             best.score, std::move(best.genome), last_improved_epoch, total_epochs, std::move(history)};
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               const HybridGAWOAConfig &config = {}) {
+        return solve_discrete<void>(
+            dimension, min_val, max_val, std::forward<EvalFn>(evaluate), std::less<>{}, config);
     }
 };
 

@@ -1,5 +1,6 @@
 #include "gene_gym/metaheuristics/de.hpp"
 #include "gene_gym/metaheuristics/pso.hpp"
+#include "gene_gym/metaheuristics/sa.hpp"
 #include "gene_gym/metaheuristics/woa.hpp"
 #include "gene_gym/utilities/benchmarks.hpp"
 
@@ -56,10 +57,10 @@ int main(int argc, char **argv) {
 
     std::cout << "Continuous Benchmark (dim=" << dim << ", max_epochs=" << max_epochs
               << ", bounded search)\n";
-    std::cout << std::left << std::setw(14) << "Function" << std::setw(16) << "PSO(clamp)"
-              << std::setw(16) << "WOA(reflect)" << std::setw(16) << "DE/rand/1"
-              << std::setw(16) << "DE/best/1" << "\n";
-    std::cout << std::string(78, '-') << "\n";
+    std::cout << std::left << std::setw(14) << "Function" << std::setw(15) << "PSO(clamp)"
+              << std::setw(15) << "WOA(reflect)" << std::setw(15) << "DE/rand/1"
+              << std::setw(15) << "DE/best/1" << std::setw(15) << "SA(clamp)" << "\n";
+    std::cout << std::string(88, '-') << "\n";
 
     std::vector<double> pso_hist;
     std::vector<double> woa_hist;
@@ -108,10 +109,19 @@ int main(int argc, char **argv) {
         const auto deb_res = gene_gym::DifferentialEvolution::minimize(
             dim, spec.fn, spec.low, spec.high, deb_cfg);
 
+        gene_gym::SAConfig sa_cfg;
+        sa_cfg.initial_temp = 50.0;
+        sa_cfg.min_temp = 1e-8;
+        sa_cfg.max_iterations = max_epochs * 20;
+        sa_cfg.bounds = clamp_bounds;
+        sa_cfg.seed = seed + 4;
+        const auto sa_res = gene_gym::SimulatedAnnealing::solve_continuous(
+            dim, spec.low, spec.high, spec.fn, sa_cfg, gene_gym::cooling::exponential(0.999));
+
         std::cout << std::left << std::setw(14) << spec.name << std::scientific << std::setprecision(3)
-                  << std::setw(16) << pso_res.best_value << std::setw(16) << woa_res.best_value
-                  << std::setw(16) << der_res.best_value << std::setw(16) << deb_res.best_value
-                  << "\n";
+                  << std::setw(15) << pso_res.best_value << std::setw(15) << woa_res.best_value
+                  << std::setw(15) << der_res.best_value << std::setw(15) << deb_res.best_value
+                  << std::setw(15) << sa_res.best_score << "\n";
 
         if (capture) {
             pso_hist = pso_res.history;

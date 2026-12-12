@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <functional>
 #include <numeric>
 #include <random>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -103,19 +105,27 @@ struct HLNSConfig {
  */
 class TraceGuidedHLNS {
   public:
-    template <typename Score, typename EvalFn, typename BetterFn>
-    static GAResult<std::vector<int>, Score> solve_permutation(int n,
-                                                               EvalFn &&evaluate,
-                                                               BetterFn &&is_better,
-                                                               const HLNSConfig &config = {}) {
+    template <typename Score = void,
+              typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, HLNSConfig>, int> = 0>
+    static auto solve_permutation(int n,
+                                  EvalFn &&evaluate,
+                                  BetterFn &&is_better,
+                                  const HLNSConfig &config = {}) {
         assert(n > 1);
         assert(config.population_size > 1);
+
+        using ActualScore = std::conditional_t<
+            std::is_void_v<Score>,
+            std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
+            Score>;
         assert(config.elite_size >= 1);
         assert(config.max_epochs > 0);
 
         struct Individual {
             std::vector<int> perm;
-            Score score;
+            ActualScore score;
         };
 
         std::mt19937 rng(config.seed);
@@ -128,7 +138,7 @@ class TraceGuidedHLNS {
             std::vector<int> perm(n);
             std::iota(perm.begin(), perm.end(), 0);
             std::shuffle(perm.begin(), perm.end(), rng);
-            Score s = evaluate(perm);
+            ActualScore s = evaluate(perm);
             population.push_back(Individual{std::move(perm), s});
         }
 
@@ -212,7 +222,7 @@ class TraceGuidedHLNS {
                 pool.pop_back();
             }
 
-            const Score cand_score = evaluate(candidate);
+            const ActualScore cand_score = evaluate(candidate);
             if (is_better(cand_score, ind.score)) {
                 ind.perm = std::move(candidate);
                 ind.score = cand_score;
@@ -221,7 +231,7 @@ class TraceGuidedHLNS {
 
         int converged_epoch = 0;
         int total_epochs = 0;
-        std::vector<Score> history;
+        std::vector<ActualScore> history;
         if (config.record_history) {
             history.reserve(config.max_epochs);
         }
@@ -245,7 +255,7 @@ class TraceGuidedHLNS {
                 if (unit_dist(rng) < config.mutation_rate) {
                     child = detail::mutate_permutation(child, rng);
                 }
-                Score s = evaluate(child);
+                ActualScore s = evaluate(child);
                 offspring.push_back(Individual{std::move(child), s});
             }
 
@@ -288,8 +298,16 @@ class TraceGuidedHLNS {
             }
         }
 
-        return GAResult<std::vector<int>, Score>{
+        return GAResult<std::vector<int>, ActualScore>{
             best.score, std::move(best.perm), converged_epoch, total_epochs, std::move(history)};
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_permutation(int n, EvalFn &&evaluate, const HLNSConfig &config = {}) {
+        return solve_permutation<void>(n, std::forward<EvalFn>(evaluate), std::less<>{}, config);
     }
 };
 

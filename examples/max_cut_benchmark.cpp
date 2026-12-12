@@ -68,11 +68,6 @@ int main(int argc, char **argv) {
         auto t4 = std::chrono::steady_clock::now();
         const auto hybrid_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
 
-        std::vector<int> init_part(n, 0);
-        std::uniform_int_distribution<int> bit_dist(0, 1);
-        for (int &b : init_part) {
-            b = bit_dist(rng);
-        }
         gene_gym::TabuConfig tabu_cfg;
         tabu_cfg.max_iterations = 150;
         tabu_cfg.patience = 30;
@@ -80,20 +75,12 @@ int main(int argc, char **argv) {
         tabu_cfg.seed = rng();
 
         auto t5 = std::chrono::steady_clock::now();
-        auto tabu_res = gene_gym::TabuSearch::solve(
-            init_part,
+        auto tabu_res = gene_gym::TabuSearch::solve_discrete(
+            n,
+            0,
+            1,
             [&](const std::vector<int> &part) { return gene_gym::detail::evaluate_cut(graph, part); },
-            [](int a, int b) { return a > b; },
-            [n](const std::vector<int> &part, int, std::mt19937 &) {
-                std::vector<gene_gym::TabuNeighbor<std::vector<int>, int>> neighbors;
-                neighbors.reserve(n);
-                for (int u = 0; u < n; ++u) {
-                    auto cand = part;
-                    cand[u] = 1 - cand[u];
-                    neighbors.push_back({std::move(cand), u});
-                }
-                return neighbors;
-            },
+            std::greater<>{},
             tabu_cfg);
         auto t6 = std::chrono::steady_clock::now();
         const auto tabu_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
