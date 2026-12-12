@@ -1,8 +1,10 @@
 #include "gene_gym/aco.hpp"
 #include "gene_gym/dsu.hpp"
+#include "gene_gym/ga.hpp"
 #include "gene_gym/graph_generator.hpp"
 #include "gene_gym/pso.hpp"
 #include "gene_gym/sa.hpp"
+#include "gene_gym/woa.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -193,6 +195,69 @@ void test_max_cut_pso() {
     GGYM_CHECK(hybrid_res.max_cut == 4);
 }
 
+void test_ga_and_woa() {
+    // Discrete GA: maximize sum of bits in {0, 1}^12
+    gene_gym::GAConfig ga_cfg;
+    ga_cfg.population_size = 30;
+    ga_cfg.max_epochs = 150;
+    ga_cfg.patience = 25;
+    ga_cfg.seed = 42;
+
+    auto ga_res = gene_gym::GeneticAlgorithm::solve_discrete<int>(
+        12,
+        0,
+        1,
+        [](const std::vector<int> &bits) { return std::accumulate(bits.begin(), bits.end(), 0); },
+        [](int a, int b) { return a > b; },
+        ga_cfg);
+    GGYM_CHECK(ga_res.best_score == 12);
+
+    // Continuous WOA: minimize ||x - (4, -3, 1)||^2
+    gene_gym::WOAConfig woa_cfg;
+    woa_cfg.population_size = 40;
+    woa_cfg.max_epochs = 250;
+    woa_cfg.patience = 40;
+    woa_cfg.seed = 42;
+
+    auto woa_res = gene_gym::WhaleOptimization::minimize(
+        3,
+        [](const std::vector<double> &x) {
+            const double dx = x[0] - 4.0;
+            const double dy = x[1] + 3.0;
+            const double dz = x[2] - 1.0;
+            return dx * dx + dy * dy + dz * dz;
+        },
+        -15.0,
+        15.0,
+        woa_cfg);
+    GGYM_CHECK(woa_res.best_value < 0.1);
+
+    // Hybrid GA+WOA (HGWA): minimize sum of squared distances from target vector
+    const std::vector<int> target = {2, 5, 1, 7, 3, 6};
+    gene_gym::HybridGAWOAConfig hgwa_cfg;
+    hgwa_cfg.population_size = 40;
+    hgwa_cfg.max_epochs = 200;
+    hgwa_cfg.switch_patience = 15;
+    hgwa_cfg.stop_patience = 30;
+    hgwa_cfg.seed = 42;
+
+    auto hgwa_res = gene_gym::HybridGAWOA::solve_discrete<int>(
+        static_cast<int>(target.size()),
+        0,
+        8,
+        [&](const std::vector<int> &g) {
+            int err = 0;
+            for (std::size_t i = 0; i < target.size(); ++i) {
+                const int d = g[i] - target[i];
+                err += d * d;
+            }
+            return err;
+        },
+        [](int a, int b) { return a < b; },
+        hgwa_cfg);
+    GGYM_CHECK(hgwa_res.best_score == 0);
+}
+
 } // namespace
 
 int main() {
@@ -202,6 +267,7 @@ int main() {
     test_aco_tsp();
     test_continuous_pso();
     test_max_cut_pso();
+    test_ga_and_woa();
     std::cout << "All gene-gym tests passed!\n";
     return 0;
 }

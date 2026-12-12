@@ -1,0 +1,313 @@
+#pragma once
+
+#include "ga.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <random>
+#include <utility>
+#include <vector>
+
+namespace gene_gym {
+
+struct WOAConfig {
+    int population_size = 40;
+    int max_epochs = 300;
+    int patience = 30;
+    double spiral_b = 1.0;
+    std::uint32_t seed = std::random_device{}();
+};
+
+struct ContinuousWOAResult {
+    double best_value = 0.0;
+    std::vector<double> best_position;
+    int converged_epoch = 0;
+};
+
+/**
+ * @brief Whale Optimization Algorithm (WOA) for continuous minimization.
+ */
+class WhaleOptimization {
+  public:
+    template <typename EvalFn>
+    static ContinuousWOAResult minimize(int dimension,
+                                        EvalFn &&fitness,
+                                        double init_low = 0.0,
+                                        double init_high = 1000.0,
+                                        const WOAConfig &config = {}) {
+        assert(dimension > 0);
+        assert(config.population_size > 1 && config.max_epochs > 0);
+
+        constexpr double kTwoPi = 6.28318530717958647692;
+        std::mt19937 rng(config.seed);
+        std::uniform_real_distribution<double> pos_dist(init_low, init_high);
+        std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
+        std::uniform_real_distribution<double> spiral_dist(-1.0, 1.0);
+        std::uniform_int_distribution<int> whale_dist(0, config.population_size - 1);
+
+        std::vector<std::vector<double>> whales(config.population_size,
+                                                std::vector<double>(dimension));
+        std::vector<double> scores(config.population_size, std::numeric_limits<double>::max());
+
+        double best_score = std::numeric_limits<double>::max();
+        std::vector<double> best_pos(dimension, 0.0);
+
+        for (int i = 0; i < config.population_size; ++i) {
+            for (int d = 0; d < dimension; ++d) {
+                whales[i][d] = pos_dist(rng);
+            }
+            scores[i] = fitness(whales[i]);
+            if (scores[i] < best_score) {
+                best_score = scores[i];
+                best_pos = whales[i];
+            }
+        }
+
+        int stagnation = 0;
+        int converged_epoch = 0;
+
+        for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
+            const double prev_best = best_score;
+            const double a = 2.0 - 2.0 * static_cast<double>(epoch) / static_cast<double>(config.max_epochs);
+
+            for (int i = 0; i < config.population_size; ++i) {
+                const double r1 = unit_dist(rng);
+                const double r2 = unit_dist(rng);
+                const double A = 2.0 * a * r1 - a;
+                const double C = 2.0 * r2;
+                const double prob = unit_dist(rng);
+
+                if (prob < 0.5) {
+                    if (std::fabs(A) < 1.0) {
+                        for (int d = 0; d < dimension; ++d) {
+                            const double dist = std::fabs(C * best_pos[d] - whales[i][d]);
+                            whales[i][d] = best_pos[d] - A * dist;
+                        }
+                    } else {
+                        int rand_idx = whale_dist(rng);
+                        if (rand_idx == i) {
+                            rand_idx = (i + 1) % config.population_size;
+                        }
+                        const auto &rand_whale = whales[rand_idx];
+                        for (int d = 0; d < dimension; ++d) {
+                            const double dist = std::fabs(C * rand_whale[d] - whales[i][d]);
+                            whales[i][d] = rand_whale[d] - A * dist;
+                        }
+                    }
+                } else {
+                    const double l = spiral_dist(rng);
+                    const double factor = std::exp(config.spiral_b * l) * std::cos(kTwoPi * l);
+                    for (int d = 0; d < dimension; ++d) {
+                        const double dist = std::fabs(best_pos[d] - whales[i][d]);
+                        whales[i][d] = dist * factor + best_pos[d];
+                    }
+                }
+
+                scores[i] = fitness(whales[i]);
+                if (scores[i] < best_score) {
+                    best_score = scores[i];
+                    best_pos = whales[i];
+                }
+            }
+
+            if (best_score < prev_best - 1e-9) {
+                stagnation = 0;
+                converged_epoch = epoch;
+            } else {
+                ++stagnation;
+                if (config.patience > 0 && stagnation >= config.patience) {
+                    break;
+                }
+            }
+        }
+
+        return ContinuousWOAResult{best_score, std::move(best_pos), converged_epoch};
+    }
+};
+
+struct HybridGAWOAConfig {
+    int population_size = 60;
+    int max_epochs = 500;
+    int switch_patience = 20; // Switch between GA and WOA after this many stagnant epochs
+    int stop_patience = 40;   // Terminate if stagnant across phase switch
+    double crossover_rate = 0.9;
+    double mutation_rate = 0.2;
+    double spiral_b = 1.0;
+    std::uint32_t seed = std::random_device{}();
+};
+
+/**
+ * @brief Hybrid Genetic + Whale Optimization Algorithm (HGWA) for discrete integer vectors.
+ *
+ * Evolves with elitist GA and switches to rounded WOA moves upon stagnation to
+ * escape local optima, switching back to GA when better solutions are found.
+ */
+class HybridGAWOA {
+  public:
+    template <typename Score, typename EvalFn, typename BetterFn>
+    static GAResult<std::vector<int>, Score> solve_discrete(int dimension,
+                                                            int min_val,
+                                                            int max_val,
+                                                            EvalFn &&evaluate,
+                                                            BetterFn &&is_better,
+                                                            const HybridGAWOAConfig &config = {}) {
+        assert(dimension > 0);
+        assert(min_val <= max_val);
+        assert(config.population_size > 1 && config.max_epochs > 0);
+
+        constexpr double kTwoPi = 6.28318530717958647692;
+        struct Individual {
+            std::vector<int> genome;
+            Score score;
+        };
+
+        std::mt19937 rng(config.seed);
+        std::uniform_int_distribution<int> val_dist(min_val, max_val);
+        std::uniform_int_distribution<int> idx_dist(0, dimension - 1);
+        std::uniform_int_distribution<int> pop_dist(0, config.population_size - 1);
+        std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
+        std::uniform_real_distribution<double> spiral_dist(-1.0, 1.0);
+
+        auto clamp_genome = [&](std::vector<int> &g) {
+            for (int &x : g) {
+                x = std::clamp(x, min_val, max_val);
+            }
+        };
+
+        std::vector<Individual> population;
+        population.reserve(config.population_size);
+        for (int i = 0; i < config.population_size; ++i) {
+            std::vector<int> g(dimension);
+            for (int &x : g) {
+                x = val_dist(rng);
+            }
+            Score s = evaluate(g);
+            population.push_back(Individual{std::move(g), s});
+        }
+
+        auto cmp = [&](const Individual &a, const Individual &b) {
+            return is_better(a.score, b.score);
+        };
+        std::sort(population.begin(), population.end(), cmp);
+
+        Individual best = population.front();
+        int last_improved_epoch = 0;
+        int phase_stagnation = 0;
+        int total_epochs = 0;
+        bool use_ga = true;
+
+        std::vector<Individual> combined;
+        combined.reserve(config.population_size * 2);
+
+        for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
+            total_epochs = epoch;
+            Individual epoch_best = best;
+
+            if (use_ga) {
+                combined.clear();
+                for (int i = 0; i < config.population_size; ++i) {
+                    std::vector<int> child = population[i].genome;
+                    if (unit_dist(rng) < config.crossover_rate) {
+                        const int mate = pop_dist(rng);
+                        const int cut = idx_dist(rng);
+                        for (int j = cut; j < dimension; ++j) {
+                            child[j] = population[mate].genome[j];
+                        }
+                    }
+                    if (unit_dist(rng) < config.mutation_rate) {
+                        child[idx_dist(rng)] = val_dist(rng);
+                    }
+                    clamp_genome(child);
+                    Score s = evaluate(child);
+                    combined.push_back(Individual{std::move(child), s});
+                }
+                for (const auto &parent : population) {
+                    combined.push_back(parent);
+                }
+                std::partial_sort(combined.begin(),
+                                  combined.begin() + config.population_size,
+                                  combined.end(),
+                                  cmp);
+                population.assign(combined.begin(), combined.begin() + config.population_size);
+                epoch_best = population.front();
+            } else {
+                const double a =
+                    2.0 - 2.0 * static_cast<double>(epoch) / static_cast<double>(config.max_epochs);
+                for (int i = 0; i < config.population_size; ++i) {
+                    auto &ind = population[i];
+                    const double r1 = unit_dist(rng);
+                    const double r2 = unit_dist(rng);
+                    const double A = 2.0 * a * r1 - a;
+                    const double C = 2.0 * r2;
+                    const double prob = unit_dist(rng);
+
+                    if (prob < 0.5) {
+                        if (std::fabs(A) < 1.0) {
+                            for (int j = 0; j < dimension; ++j) {
+                                const double dist = std::fabs(
+                                    C * static_cast<double>(best.genome[j]) -
+                                    static_cast<double>(ind.genome[j]));
+                                ind.genome[j] = static_cast<int>(
+                                    std::llround(static_cast<double>(best.genome[j]) - A * dist));
+                            }
+                        } else {
+                            int rand_idx = pop_dist(rng);
+                            if (rand_idx == i) {
+                                rand_idx = (i + 1) % config.population_size;
+                            }
+                            const auto &rand_ind = population[rand_idx].genome;
+                            for (int j = 0; j < dimension; ++j) {
+                                const double dist = std::fabs(
+                                    C * static_cast<double>(rand_ind[j]) -
+                                    static_cast<double>(ind.genome[j]));
+                                ind.genome[j] = static_cast<int>(
+                                    std::llround(static_cast<double>(rand_ind[j]) - A * dist));
+                            }
+                        }
+                    } else {
+                        const double l = spiral_dist(rng);
+                        const double factor = std::exp(config.spiral_b * l) * std::cos(kTwoPi * l);
+                        for (int j = 0; j < dimension; ++j) {
+                            const double dist = std::fabs(
+                                static_cast<double>(best.genome[j]) -
+                                static_cast<double>(ind.genome[j]));
+                            ind.genome[j] = static_cast<int>(
+                                std::llround(dist * factor + static_cast<double>(best.genome[j])));
+                        }
+                    }
+
+                    clamp_genome(ind.genome);
+                    ind.score = evaluate(ind.genome);
+                    if (is_better(ind.score, epoch_best.score)) {
+                        epoch_best = ind;
+                    }
+                }
+            }
+
+            if (is_better(epoch_best.score, best.score)) {
+                best = epoch_best;
+                last_improved_epoch = epoch;
+                phase_stagnation = 0;
+                if (!use_ga && unit_dist(rng) < 0.6) {
+                    use_ga = true;
+                }
+            } else {
+                ++phase_stagnation;
+                if (config.stop_patience > 0 && (epoch - last_improved_epoch) >= config.stop_patience) {
+                    break;
+                }
+                if (config.switch_patience > 0 && phase_stagnation >= config.switch_patience) {
+                    use_ga = !use_ga;
+                    phase_stagnation = 0;
+                }
+            }
+        }
+
+        return GAResult<std::vector<int>, Score>{best.score, std::move(best.genome), last_improved_epoch, total_epochs};
+    }
+};
+
+} // namespace gene_gym

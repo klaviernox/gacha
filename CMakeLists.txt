@@ -32,6 +32,9 @@ if(GENE_GYM_BUILD_EXAMPLES)
 
     add_executable(knapsack_sa examples/knapsack_sa.cpp)
     target_link_libraries(knapsack_sa PRIVATE gene_gym)
+
+    add_executable(scheduling_ga_woa examples/scheduling_ga_woa.cpp)
+    target_link_libraries(scheduling_ga_woa PRIVATE gene_gym)
 endif()
 
 if(GENE_GYM_BUILD_TESTS)
