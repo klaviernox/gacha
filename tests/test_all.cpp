@@ -3,6 +3,7 @@
 #include "gene_gym/dsu.hpp"
 #include "gene_gym/ga.hpp"
 #include "gene_gym/graph_generator.hpp"
+#include "gene_gym/hlns.hpp"
 #include "gene_gym/pso.hpp"
 #include "gene_gym/sa.hpp"
 #include "gene_gym/woa.hpp"
@@ -332,6 +333,71 @@ void test_coeas() {
     GGYM_CHECK(used_w <= capacity);
 }
 
+void test_permutation_ga_and_hlns() {
+    // 6-city cycle graph: optimal tour length = 6
+    const int n = 6;
+    std::vector<std::vector<int>> dist(n, std::vector<int>(n, 100));
+    for (int i = 0; i < n; ++i) {
+        dist[i][i] = 0;
+        dist[i][(i + 1) % n] = 1;
+        dist[(i + 1) % n][i] = 1;
+    }
+
+    auto eval_tour = [&](const std::vector<int> &tour) {
+        int len = 0;
+        for (int i = 0; i < n; ++i) {
+            len += dist[tour[i]][tour[(i + 1) % n]];
+        }
+        return len;
+    };
+
+    gene_gym::GAConfig ga_cfg;
+    ga_cfg.population_size = 40;
+    ga_cfg.max_epochs = 150;
+    ga_cfg.patience = 25;
+    ga_cfg.seed = 42;
+    auto ga_res = gene_gym::GeneticAlgorithm::solve_permutation<int>(
+        n, eval_tour, [](int a, int b) { return a < b; }, ga_cfg);
+    GGYM_CHECK(ga_res.best_score == 6);
+
+    std::vector<int> sorted_ga = ga_res.best_genome;
+    std::sort(sorted_ga.begin(), sorted_ga.end());
+    for (int i = 0; i < n; ++i) {
+        GGYM_CHECK(sorted_ga[i] == i);
+    }
+
+    gene_gym::HLNSConfig hlns_cfg;
+    hlns_cfg.population_size = 40;
+    hlns_cfg.max_epochs = 150;
+    hlns_cfg.patience = 25;
+    hlns_cfg.seed = 42;
+    auto hlns_res = gene_gym::TraceGuidedHLNS::solve_permutation<int>(
+        n, eval_tour, [](int a, int b) { return a < b; }, hlns_cfg);
+    GGYM_CHECK(hlns_res.best_score == 6);
+
+    std::vector<int> sorted_hlns = hlns_res.best_genome;
+    std::sort(sorted_hlns.begin(), sorted_hlns.end());
+    for (int i = 0; i < n; ++i) {
+        GGYM_CHECK(sorted_hlns[i] == i);
+    }
+
+    // Generic LargeNeighborhoodSearch: minimize (x - 5)^2
+    gene_gym::LNSConfig lns_cfg;
+    lns_cfg.max_iterations = 200;
+    lns_cfg.patience = 40;
+    lns_cfg.seed = 7;
+    auto lns_res = gene_gym::LargeNeighborhoodSearch::solve<int, int>(
+        25,
+        [](int x) { return (x - 5) * (x - 5); },
+        [](int a, int b) { return a < b; },
+        [](int cur, int, std::mt19937 &rng) {
+            std::uniform_int_distribution<int> step(-3, 3);
+            return cur + step(rng);
+        },
+        lns_cfg);
+    GGYM_CHECK(lns_res.best_score == 0);
+}
+
 } // namespace
 
 int main() {
@@ -343,6 +409,7 @@ int main() {
     test_max_cut_pso();
     test_ga_and_woa();
     test_coeas();
+    test_permutation_ga_and_hlns();
     std::cout << "All gene-gym tests passed!\n";
     return 0;
 }

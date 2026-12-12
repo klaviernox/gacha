@@ -1,5 +1,7 @@
 #include "gene_gym/aco.hpp"
+#include "gene_gym/ga.hpp"
 #include "gene_gym/graph_generator.hpp"
+#include "gene_gym/hlns.hpp"
 #include "gene_gym/sa.hpp"
 
 #include <algorithm>
@@ -77,15 +79,16 @@ int main(int argc, char **argv) {
     std::ofstream csv;
     if (!csv_path.empty()) {
         csv.open(csv_path);
-        csv << "n,dp_opt,greedy,sa_best,aco_best,aco_epoch,sa_ms,aco_ms\n";
+        csv << "n,dp_opt,greedy,sa_best,aco_best,perm_ga,hlns,sa_ms,aco_ms,ga_ms,hlns_ms\n";
     }
 
     std::mt19937 rng(seed);
 
-    std::cout << std::left << std::setw(6) << "N" << std::setw(10) << "DP(Opt)" << std::setw(10)
-              << "Greedy" << std::setw(10) << "SA" << std::setw(10) << "ACO" << std::setw(12)
-              << "ACO Epoch" << std::setw(10) << "SA(ms)" << std::setw(10) << "ACO(ms)" << "\n";
-    std::cout << std::string(78, '-') << "\n";
+    std::cout << std::left << std::setw(5) << "N" << std::setw(9) << "DP(Opt)" << std::setw(9)
+              << "Greedy" << std::setw(9) << "SA" << std::setw(9) << "ACO" << std::setw(9)
+              << "PermGA" << std::setw(9) << "HLNS" << std::setw(8) << "SA(ms)" << std::setw(8)
+              << "ACO(ms)" << std::setw(8) << "GA(ms)" << std::setw(9) << "HLNS(ms)" << "\n";
+    std::cout << std::string(92, '-') << "\n";
 
     for (int n = min_n; n <= max_n; ++n) {
         auto dist = gene_gym::graph::weighted_complete_graph(n, n, 1000 + n - 1, rng);
@@ -135,15 +138,46 @@ int main(int argc, char **argv) {
         auto t4 = std::chrono::steady_clock::now();
         const auto aco_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
 
-        std::cout << std::left << std::setw(6) << n << std::setw(10) << dp_opt << std::setw(10)
-                  << greedy_ans << std::setw(10) << sa_res.best_score << std::setw(10)
-                  << aco_res.best_length << std::setw(12) << aco_res.converged_epoch << std::setw(10)
-                  << sa_ms << std::setw(10) << aco_ms << "\n";
+        // Permutation GA on TSP
+        auto t5 = std::chrono::steady_clock::now();
+        gene_gym::GAConfig ga_cfg;
+        ga_cfg.population_size = 50;
+        ga_cfg.max_epochs = 200;
+        ga_cfg.patience = 25;
+        ga_cfg.seed = rng();
+        auto ga_res = gene_gym::GeneticAlgorithm::solve_permutation<int>(
+            n,
+            [&](const std::vector<int> &tour) { return tour_length(dist, tour); },
+            [](int a, int b) { return a < b; },
+            ga_cfg);
+        auto t6 = std::chrono::steady_clock::now();
+        const auto ga_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
+
+        // Trace-Guided HLNS on TSP
+        auto t7 = std::chrono::steady_clock::now();
+        gene_gym::HLNSConfig hlns_cfg;
+        hlns_cfg.population_size = 50;
+        hlns_cfg.max_epochs = 200;
+        hlns_cfg.patience = 25;
+        hlns_cfg.seed = rng();
+        auto hlns_res = gene_gym::TraceGuidedHLNS::solve_permutation<int>(
+            n,
+            [&](const std::vector<int> &tour) { return tour_length(dist, tour); },
+            [](int a, int b) { return a < b; },
+            hlns_cfg);
+        auto t8 = std::chrono::steady_clock::now();
+        const auto hlns_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t8 - t7).count();
+
+        std::cout << std::left << std::setw(5) << n << std::setw(9) << dp_opt << std::setw(9)
+                  << greedy_ans << std::setw(9) << sa_res.best_score << std::setw(9)
+                  << aco_res.best_length << std::setw(9) << ga_res.best_score << std::setw(9)
+                  << hlns_res.best_score << std::setw(8) << sa_ms << std::setw(8) << aco_ms
+                  << std::setw(8) << ga_ms << std::setw(9) << hlns_ms << "\n";
 
         if (csv.is_open()) {
             csv << n << "," << dp_opt << "," << greedy_ans << "," << sa_res.best_score << ","
-                << aco_res.best_length << "," << aco_res.converged_epoch << "," << sa_ms << ","
-                << aco_ms << "\n";
+                << aco_res.best_length << "," << ga_res.best_score << "," << hlns_res.best_score
+                << "," << sa_ms << "," << aco_ms << "," << ga_ms << "," << hlns_ms << "\n";
         }
     }
 

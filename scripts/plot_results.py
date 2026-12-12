@@ -46,6 +46,10 @@ def main() -> int:
         ax.plot(xs, greedy, marker="s", label="Greedy")
         ax.plot(xs, sa, marker="^", label="SA")
         ax.plot(xs, aco, marker="d", label="ACO")
+        if "perm_ga" in rows[0]:
+            ax.plot(xs, [int(r["perm_ga"]) for r in rows], marker="v", label="PermGA")
+        if "hlns" in rows[0]:
+            ax.plot(xs, [int(r["hlns"]) for r in rows], marker="*", label="HLNS")
         ax.set_xlabel("Number of Cities (N)")
         ax.set_ylabel("Tour Length")
         ax.set_title("TSP Solver Comparison")

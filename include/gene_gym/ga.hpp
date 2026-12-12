@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <numeric>
 #include <random>
 #include <utility>
 #include <vector>
@@ -25,6 +26,73 @@ struct GAResult {
     int converged_epoch = 0;
     int total_epochs = 0;
 };
+
+namespace detail {
+
+/**
+ * @brief Order Crossover (OX1) for permutation genomes over {0, ..., n-1}.
+ */
+inline std::vector<int> order_crossover(const std::vector<int> &a,
+                                        const std::vector<int> &b,
+                                        std::mt19937 &rng) {
+    const int n = static_cast<int>(a.size());
+    if (n <= 2) {
+        return a;
+    }
+    std::uniform_int_distribution<int> pos_dist(0, n - 1);
+    int l = pos_dist(rng);
+    int r = pos_dist(rng);
+    if (l > r) {
+        std::swap(l, r);
+    }
+
+    std::vector<int> child(n, -1);
+    std::vector<bool> used(n, false);
+    for (int i = l; i <= r; ++i) {
+        child[i] = a[i];
+        used[a[i]] = true;
+    }
+
+    int write_pos = (r + 1) % n;
+    for (int k = 0; k < n; ++k) {
+        const int gene = b[(r + 1 + k) % n];
+        if (!used[gene]) {
+            child[write_pos] = gene;
+            used[gene] = true;
+            write_pos = (write_pos + 1) % n;
+        }
+    }
+    return child;
+}
+
+/**
+ * @brief Permutation mutation: randomly applies swap or subsegment reversal (2-opt).
+ */
+inline std::vector<int> mutate_permutation(const std::vector<int> &perm, std::mt19937 &rng) {
+    const int n = static_cast<int>(perm.size());
+    std::vector<int> next = perm;
+    if (n < 2) {
+        return next;
+    }
+    std::uniform_int_distribution<int> pos_dist(0, n - 1);
+    int i = pos_dist(rng);
+    int j = pos_dist(rng);
+    if (i == j) {
+        j = (i + 1) % n;
+    }
+    if (i > j) {
+        std::swap(i, j);
+    }
+    std::uniform_int_distribution<int> mode_dist(0, 1);
+    if (mode_dist(rng) == 0) {
+        std::swap(next[i], next[j]);
+    } else {
+        std::reverse(next.begin() + i, next.begin() + j + 1);
+    }
+    return next;
+}
+
+} // namespace detail
 
 /**
  * @brief Generic (mu + lambda) Elitist Genetic Algorithm solver.
@@ -156,6 +224,42 @@ class GeneticAlgorithm {
             std::uniform_int_distribution<int> val_dist(min_val, max_val);
             next[idx_dist(rng)] = val_dist(rng);
             return next;
+        };
+
+        return solve<std::vector<int>, Score>(
+            init_fn,
+            std::forward<EvalFn>(evaluate),
+            std::forward<BetterFn>(is_better),
+            crossover_fn,
+            mutate_fn,
+            config);
+    }
+
+    /**
+     * @brief Convenience wrapper for permutation genomes over {0, ..., n - 1}.
+     */
+    template <typename Score, typename EvalFn, typename BetterFn>
+    static GAResult<std::vector<int>, Score> solve_permutation(int n,
+                                                               EvalFn &&evaluate,
+                                                               BetterFn &&is_better,
+                                                               const GAConfig &config = {}) {
+        assert(n > 1);
+
+        auto init_fn = [&](std::mt19937 &rng) {
+            std::vector<int> perm(n);
+            std::iota(perm.begin(), perm.end(), 0);
+            std::shuffle(perm.begin(), perm.end(), rng);
+            return perm;
+        };
+
+        auto crossover_fn = [](const std::vector<int> &a,
+                               const std::vector<int> &b,
+                               std::mt19937 &rng) {
+            return detail::order_crossover(a, b, rng);
+        };
+
+        auto mutate_fn = [](const std::vector<int> &perm, std::mt19937 &rng) {
+            return detail::mutate_permutation(perm, rng);
         };
 
         return solve<std::vector<int>, Score>(

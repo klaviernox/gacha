@@ -5,7 +5,10 @@ A header-only C++17 library of classic heuristic and metaheuristic optimization 
 ## Features
 
 - **Genetic Algorithm (`include/gene_gym/ga.hpp`)**
-  - Generic $(\mu + \lambda)$ elitist `GeneticAlgorithm::solve` and discrete integer-vector wrapper `solve_discrete`
+  - Generic $(\mu + \lambda)$ elitist `GeneticAlgorithm::solve`, discrete integer-vector wrapper `solve_discrete`, and permutation wrapper `solve_permutation` (Order Crossover + swap/2-opt mutation)
+- **Large Neighborhood Search & Trace-Guided HLNS (`include/gene_gym/hlns.hpp`)**
+  - Generic `LargeNeighborhoodSearch::solve` (Destroy-and-Repair)
+  - `TraceGuidedHLNS::solve_permutation` combining permutation GA with an elite edge-transition trace matrix and roulette-wheel Destroy-and-Repair local search
 - **Dual-Population Cooperative Evolutionary Algorithm (`include/gene_gym/coeas.hpp`)**
   - `COEAS::solve` and `COEAS::solve_discrete` co-evolving a strict main population, a relaxed helper population, and an elite archive with cross-population knowledge transfer
 - **Whale Optimization & Hybrid GA+WOA (`include/gene_gym/woa.hpp`)**
@@ -32,13 +35,14 @@ gene-gym/
 │   ├── aco.hpp               # Ant Colony Optimization (TSP) & nearest-neighbor greedy
 │   ├── coeas.hpp             # Dual-population Cooperative Evolutionary Algorithm (COEAS)
 │   ├── dsu.hpp               # Disjoint Set Union
-│   ├── ga.hpp                # Elitist Genetic Algorithm
+│   ├── ga.hpp                # Elitist Genetic Algorithm (discrete & permutation)
 │   ├── graph_generator.hpp   # Random graph & TSP matrix generators
+│   ├── hlns.hpp              # Large Neighborhood Search & Trace-Guided HLNS
 │   ├── pso.hpp               # Continuous PSO, Binary Max-Cut PSO, Hybrid PSO+SA
 │   ├── sa.hpp                # Generic Simulated Annealing & cooling schedules
 │   └── woa.hpp               # Whale Optimization Algorithm & Hybrid GA+WOA (HGWA)
 ├── examples/
-│   ├── tsp_benchmark.cpp     # Exact DP vs Greedy vs SA vs ACO on TSP
+│   ├── tsp_benchmark.cpp     # Exact DP vs Greedy vs SA vs ACO vs PermGA vs HLNS on TSP
 │   ├── min_ball_benchmark.cpp# PSO vs SA (+ 3D ternary search) on Minimum Enclosing Ball
 │   ├── max_cut_benchmark.cpp # Binary PSO vs Hybrid PSO+SA on Max-Cut
 │   ├── knapsack_sa.cpp       # SA vs Exact DP on 0/1 Knapsack
