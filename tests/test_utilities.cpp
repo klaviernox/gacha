@@ -4,10 +4,12 @@
 #include "gene_gym/utilities/graph_generator.hpp"
 #include "gene_gym/utilities/operators.hpp"
 #include "gene_gym/utilities/pareto.hpp"
+#include "gene_gym/utilities/svg.hpp"
 #include "test_common.hpp"
 
 #include <cmath>
 #include <random>
+#include <string>
 #include <vector>
 
 namespace {
@@ -133,12 +135,52 @@ void test_bounds_benchmarks_and_pareto() {
     GGYM_CHECK(gene_gym::detail::normalized_hamming_distance({1, 0, 1, 0}, {1, 1, 1, 0}) == 0.25);
 }
 
+void test_svg_rendering() {
+    auto contains = [](const std::string &hay, const std::string &needle) {
+        return hay.find(needle) != std::string::npos;
+    };
+
+    const std::string conv = gene_gym::svg::render_convergence(
+        {{"A&B<1>", {10.0, 2.0, 0.5, 0.0}, ""}, {"C", {8.0, 3.0, 1.0, 0.2}, ""}},
+        {640, 360, "Convergence", "Epoch", "Loss", true});
+    GGYM_CHECK(contains(conv, "<svg ") && contains(conv, "</svg>"));
+    GGYM_CHECK(contains(conv, "A&amp;B&lt;1&gt;"));
+
+    const std::string pf = gene_gym::svg::render_pareto_front(
+        {{0.1, 0.9}, {0.5, 0.4}, {0.9, 0.1}}, {{0.0, 1.0}, {1.0, 0.0}});
+    GGYM_CHECK(contains(pf, "<circle ") && contains(pf, "</svg>"));
+
+    const std::vector<std::vector<bool>> passable = {{true, true}, {true, true}};
+    const std::string grid = gene_gym::svg::render_grid_paths(
+        2,
+        2,
+        passable,
+        {0, 0},
+        {1, 1},
+        {{0, 1}},
+        {{"opt", {{0, 0}, {0, 1}, {1, 1}}, ""}});
+    GGYM_CHECK(contains(grid, "<polyline ") && contains(grid, "</svg>"));
+
+    const std::string tsp = gene_gym::svg::render_tsp_tour(
+        {{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}}, {0, 1, 2, 3});
+    GGYM_CHECK(contains(tsp, "<polygon ") && contains(tsp, "</svg>"));
+
+    const std::string ball =
+        gene_gym::svg::render_enclosing_ball({{-1.0, 0.0}, {1.0, 0.0}}, {0.0, 0.0}, 1.0);
+    GGYM_CHECK(contains(ball, "<circle ") && contains(ball, "</svg>"));
+
+    GGYM_EXPECT_INVALID((void)gene_gym::svg::render_convergence({}));
+    GGYM_EXPECT_INVALID((void)gene_gym::svg::render_pareto_front({}));
+    GGYM_EXPECT_INVALID((void)gene_gym::svg::render_enclosing_ball({{0.0, 0.0}}, {0.0, 0.0}, -1.0));
+}
+
 } // namespace
 
 int main() {
     test_dsu();
     test_graph_generators();
     test_bounds_benchmarks_and_pareto();
+    test_svg_rendering();
     std::cout << "test_utilities passed!\n";
     return 0;
 }
