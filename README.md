@@ -9,7 +9,9 @@ A zero-dependency, header-only C++17 library of classic metaheuristic, heuristic
 - **Single-Objective Metaheuristics**: `SimulatedAnnealing`, `GeneticAlgorithm`, `TraceGuidedHLNS`, `COEAS`, `DifferentialEvolution`, `WhaleOptimization` (`HybridGAWOA`), `ParticleSwarm` (`HybridPSOSA`), `TabuSearch`, and `AntColony`
 - **Shared Utilities & Visualization**: Box bounds (`Clamp` / `Reflect`), benchmark suite (`Sphere`, `Rastrigin`, `Rosenbrock`, `Ackley`, `ZDT1`, `ZDT3`), `DisjointSetUnion`, graph generators, `ParetoMap`, zero-dependency C++ `.svg` export (`utilities/svg.hpp`), opt-in `record_history`, and Release-safe `std::invalid_argument` guards
 
-See [docs/algorithms.md](docs/algorithms.md) for the full module reference and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries, SVG export, and CSV plotting.
+- **WebAssembly Interactive Playground**: Zero-dependency browser lab under `web/` (`GridMOAStar` editor, TSP arena, 2D continuous contour swarm replay, `NSGA2` front animation, Min-Ball, Web Worker progress, and direct `.svg` export) auto-deployed via GitHub Pages
+
+See the interactive [WebAssembly Playground](https://phlzy.github.io/gene-gym/), [docs/algorithms.md](docs/algorithms.md) for the full module reference, and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries, SVG export, and CSV plotting.
 
 ## Visual Showcase
 
@@ -34,6 +36,16 @@ ctest --test-dir build --output-on-failure
 ```
 
 Include everything with `<gene_gym/gene_gym.hpp>` or include headers individually from `utilities/`, `metaheuristics/`, and `search/`.
+
+### Building the WASM Playground Locally (Optional)
+
+Requires [Emscripten](https://emscripten.org/):
+
+```bash
+emcmake cmake -S web -B build-wasm -DCMAKE_BUILD_TYPE=Release
+cmake --build build-wasm --parallel
+python -m http.server 8080 --directory build-wasm/dist
+```
 
 ## CMake Integration
 
@@ -61,6 +73,7 @@ cmake --install build --prefix /path/to/install
 ```text
 gene-gym/
 ├── include/gene_gym/   # Header-only library (utilities/, metaheuristics/, search/, gene_gym.hpp)
+├── web/                # WebAssembly interactive playground (Embind C++ bindings + Web Worker UI)
 ├── examples/           # Benchmark & comparison demos
 ├── tests/              # Modular unit tests & header self-containment checks
 ├── scripts/            # CSV visualization helpers (plot_results.py)

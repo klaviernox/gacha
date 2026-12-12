@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gene-gym — Interactive C++17 Optimization &amp; Search Playground</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">G</div>
+      <div>
+        <h1>gene-gym <span class="badge">WASM</span></h1>
+        <p class="subtitle">Zero-Dependency C++17 Metaheuristics &amp; Exact Graph Search in Browser</p>
+      </div>
+    </div>
+
+    <div class="topbar-status">
+      <div class="worker-pill" id="workerStatusPill">
+        <span class="dot dot-loading" id="workerDot"></span>
+        <span id="workerStatusText">Loading WASM...</span>
+      </div>
+      <div class="progress-wrap" id="progressWrap" hidden>
+        <div class="progress-meta">
+          <span id="progressStage">Running...</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+      <a class="repo-link" href="https://github.com/phlzy/gene-gym" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="grid" role="tab">Grid Routing (MOA* / HLNS / GA)</button>
+    <button class="tab-btn" data-tab="tsp" role="tab">TSP Arena (ACO / HLNS / SA / Tabu / GA)</button>
+    <button class="tab-btn" data-tab="continuous" role="tab">Continuous, NSGA-II &amp; Min-Ball</button>
+  </nav>
+
+  <div class="toast" id="errorBanner" hidden></div>
+
+  <main class="workspace">
+    <!-- ==================== TAB 1: GRID ROUTING ==================== -->
+    <section class="tab-panel active" id="tab-grid">
+      <div class="layout-two-col">
+        <aside class="card controls-card">
+          <div class="card-header">
+            <h2>Grid Map Editor</h2>
+            <span class="chip">Exact 3-Obj &amp; Waypoint</span>
+          </div>
+
+          <div class="control-group">
+            <label>Preset Layout</label>
+            <div class="btn-grid">
+              <button class="btn btn-sm" id="gridPresetBench">11x11 Benchmark</button>
+              <button class="btn btn-sm" id="gridPresetHazard">Hazard Corridor</button>
+              <button class="btn btn-sm" id="gridPresetOpen">Open Keypoints</button>
+              <button class="btn btn-sm" id="gridPresetRandom">Random 15x15</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label>Paint Brush (Click / Drag)</label>
+            <div class="brush-grid" id="gridBrushes">
+              <button class="brush-btn active" data-brush="wall">Wall (#)</button>
+              <button class="brush-btn" data-brush="hazard">Hazard (H)</button>
+              <button class="brush-btn" data-brush="keypoint">Keypoint (K)</button>
+              <button class="brush-btn" data-brush="start">Start (S)</button>
+              <button class="brush-btn" data-brush="goal">Goal (G)</button>
+              <button class="brush-btn" data-brush="erase">Erase (.)</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="field">
+              <label for="gridSizeSelect">Grid Size</label>
+              <select id="gridSizeSelect">
+                <option value="11" selected>11 x 11</option>
+                <option value="15">15 x 15</option>
+                <option value="19">19 x 19</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="gridMaxExp">Max Expansions (0=Exact)</label>
+              <input type="number" id="gridMaxExp" value="0" min="0" max="500000" step="100" />
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="field">
+              <label for="gridEpochs">GA / HLNS Epochs</label>
+              <input type="number" id="gridEpochs" value="180" min="20" max="1000" />
+            </div>
+            <div class="field">
+              <label for="gridSeed">Seed</label>
+              <input type="number" id="gridSeed" value="42" min="0" />
+            </div>
+          </div>
+
+          <label class="check-line">
+            <input type="checkbox" id="gridMultiObj" checked />
+            <span>3-Objective Pareto Search (Length, Hazards, Junctions)</span>
+          </label>
+          <label class="check-line">
+            <input type="checkbox" id="gridCompareHeur" checked />
+            <span>Also Compare Perm-GA &amp; Trace-HLNS (Length Only)</span>
+          </label>
+
+          <div class="action-bar">
+            <button class="btn btn-primary" id="btnRunGrid">Run GridMOAStar</button>
+            <button class="btn btn-outline" id="btnExportGridSvg" disabled>Export SVG</button>
+          </div>
+
+          <div class="metrics-box" id="gridMetrics"></div>
+        </aside>
+
+        <div class="stage-col">
+          <div class="card stage-card">
+            <div class="stage-header">
+              <h2>Interactive Grid Canvas</h2>
+              <div class="legend-inline">
+                <span class="leg-item"><i class="sw sw-start"></i>S Start</span>
+                <span class="leg-item"><i class="sw sw-goal"></i>G Goal</span>
+                <span class="leg-item"><i class="sw sw-kp"></i>K Keypoint</span>
+                <span class="leg-item"><i class="sw sw-haz"></i>H Hazard</span>
+                <span class="leg-item"><i class="sw sw-wall"></i># Wall</span>
+              </div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="gridCanvas" width="560" height="560"></canvas>
+            </div>
+            <p class="hint" id="gridHoverInfo">Click or drag cells to edit walls, hazards, keypoints, start, or goal.</p>
+          </div>
+
+          <div class="results-split">
+            <div class="card">
+              <div class="card-header">
+                <h3>Pareto Trade-Off Paths</h3>
+                <label class="check-line compact">
+                  <input type="checkbox" id="gridOverlayTop" checked />
+                  <span>Overlay Top 4</span>
+                </label>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table" id="gridParetoTable">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Length</th>
+                      <th>Hazards</th>
+                      <th>Junctions</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Waypoint Heuristic Comparison</h3>
+                <span class="chip">1-Obj Length</span>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table" id="gridCompareTable">
+                  <thead>
+                    <tr>
+                      <th>Solver</th>
+                      <th>Path Steps</th>
+                      <th>Time (ms)</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <canvas id="gridConvCanvas" width="420" height="170"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: TSP ARENA ==================== -->
+    <section class="tab-panel" id="tab-tsp">
+      <div class="layout-two-col">
+        <aside class="card controls-card">
+          <div class="card-header">
+            <h2>TSP Configuration</h2>
+            <span class="chip">Click Canvas to Add Cities</span>
+          </div>
+
+          <div class="control-group">
+            <label>City Presets</label>
+            <div class="btn-grid">
+              <button class="btn btn-sm" id="tspPreset12">12 Benchmark</button>
+              <button class="btn btn-sm" id="tspPresetRand18">Random 18</button>
+              <button class="btn btn-sm" id="tspPresetRing">Ring 20</button>
+              <button class="btn btn-sm" id="tspPresetCluster">4-Cluster 20</button>
+            </div>
+            <div class="btn-grid mt-xs">
+              <button class="btn btn-sm" id="tspUndoCity">Undo Last</button>
+              <button class="btn btn-sm" id="tspClearCities">Clear All</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label>Solvers to Benchmark</label>
+            <div class="solver-checks" id="tspSolverChecks">
+              <label class="check-line"><input type="checkbox" value="aco" checked /><span>AntColony (ACO)</span></label>
+              <label class="check-line"><input type="checkbox" value="hlns" checked /><span>TraceGuidedHLNS</span></label>
+              <label class="check-line"><input type="checkbox" value="ga" checked /><span>Perm-GA (OX1 + 2-opt)</span></label>
+              <label class="check-line"><input type="checkbox" value="sa" checked /><span>SimulatedAnnealing (2-opt)</span></label>
+              <label class="check-line"><input type="checkbox" value="tabu" checked /><span>TabuSearch</span></label>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="field">
+              <label for="tspPopSize">Pop / Ants</label>
+              <input type="number" id="tspPopSize" value="40" min="8" max="150" />
+            </div>
+            <div class="field">
+              <label for="tspEpochs">Epochs</label>
+              <input type="number" id="tspEpochs" value="120" min="15" max="500" />
+            </div>
+            <div class="field">
+              <label for="tspSeed">Seed</label>
+              <input type="number" id="tspSeed" value="42" min="0" />
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <button class="btn btn-primary" id="btnRunTsp">Solve TSP</button>
+            <button class="btn btn-outline" id="btnExportTspSvg" disabled>Export Tour SVG</button>
+          </div>
+          <button class="btn btn-sm btn-full mt-xs" id="btnExportTspConvSvg" disabled>Export Convergence SVG</button>
+
+          <div class="metrics-box" id="tspCityCount">Cities: 12</div>
+        </aside>
+
+        <div class="stage-col">
+          <div class="results-split">
+            <div class="card stage-card">
+              <div class="stage-header">
+                <h2>Tour Canvas</h2>
+                <select id="tspViewSolver" class="compact-select"></select>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="tspCanvas" width="520" height="420"></canvas>
+              </div>
+              <div class="playback-bar">
+                <button class="btn btn-sm" id="tspPlayBtn" disabled>Play</button>
+                <input type="range" id="tspPlaybackSlider" min="0" max="0" value="0" disabled />
+                <span class="playback-label" id="tspPlaybackLabel">Step -</span>
+              </div>
+              <p class="hint">Left-click to add a city, drag to move, right-click to delete.</p>
+            </div>
+
+            <div class="card stage-card">
+              <div class="stage-header">
+                <h2>Convergence Comparison</h2>
+                <label class="check-line compact">
+                  <input type="checkbox" id="tspLogY" />
+                  <span>Log Y</span>
+                </label>
+              </div>
+              <canvas id="tspConvCanvas" width="520" height="270"></canvas>
+              <div class="table-scroll mt-sm">
+                <table class="data-table" id="tspTable">
+                  <thead>
+                    <tr>
+                      <th>Solver</th>
+                      <th>Best Tour</th>
+                      <th>Converged @</th>
+                      <th>Time (ms)</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CONTINUOUS, NSGA-II & MIN-BALL ==================== -->
+    <section class="tab-panel" id="tab-continuous">
+      <div class="layout-two-col">
+        <aside class="card controls-card">
+          <div class="card-header">
+            <h2>Continuous Lab</h2>
+            <div class="segmented" id="contSubMode">
+              <button class="seg-btn active" data-mode="landscape">2D Func</button>
+              <button class="seg-btn" data-mode="nsga2">NSGA-II</button>
+              <button class="seg-btn" data-mode="minball">Min-Ball</button>
+            </div>
+          </div>
+
+          <!-- Sub-panel: 2D Landscape -->
+          <div id="ctrl-landscape">
+            <div class="control-row">
+              <div class="field">
+                <label for="contFunc">Objective Function</label>
+                <select id="contFunc">
+                  <option value="rastrigin" selected>Rastrigin (multimodal)</option>
+                  <option value="rosenbrock">Rosenbrock (valley)</option>
+                  <option value="ackley">Ackley</option>
+                  <option value="sphere">Sphere (convex)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="contBoundary">Bounds Mode</label>
+                <select id="contBoundary">
+                  <option value="clamp" selected>Clamp</option>
+                  <option value="reflect">Reflect</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label>Algorithms (2D Swarm Replay)</label>
+              <div class="solver-checks" id="contSolverChecks">
+                <label class="check-line"><input type="checkbox" value="pso" checked /><span>ParticleSwarm (PSO)</span></label>
+                <label class="check-line"><input type="checkbox" value="woa" checked /><span>WhaleOptimization (WOA)</span></label>
+                <label class="check-line"><input type="checkbox" value="de_rand1" checked /><span>DE/rand/1/bin</span></label>
+                <label class="check-line"><input type="checkbox" value="de_best1" checked /><span>DE/best/1/bin</span></label>
+                <label class="check-line"><input type="checkbox" value="ga" checked /><span>GA (SBX + Poly)</span></label>
+                <label class="check-line"><input type="checkbox" value="sa" checked /><span>SimulatedAnnealing</span></label>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="field">
+                <label for="contPop">Pop Size</label>
+                <input type="number" id="contPop" value="35" min="8" max="120" />
+              </div>
+              <div class="field">
+                <label for="contEpochs">Epochs</label>
+                <input type="number" id="contEpochs" value="150" min="15" max="400" />
+              </div>
+              <div class="field">
+                <label for="contSeed">Seed</label>
+                <input type="number" id="contSeed" value="42" min="0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-panel: NSGA-II -->
+          <div id="ctrl-nsga2" hidden>
+            <div class="control-row">
+              <div class="field">
+                <label for="nsgaProblem">Benchmark</label>
+                <select id="nsgaProblem">
+                  <option value="zdt3" selected>ZDT3 (Disconnected)</option>
+                  <option value="zdt1">ZDT1 (Convex)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="nsgaDim">Dimension</label>
+                <input type="number" id="nsgaDim" value="10" min="2" max="30" />
+              </div>
+            </div>
+            <div class="control-row">
+              <div class="field">
+                <label for="nsgaPop">Pop Size</label>
+                <input type="number" id="nsgaPop" value="80" min="20" max="200" />
+              </div>
+              <div class="field">
+                <label for="nsgaEpochs">Epochs</label>
+                <input type="number" id="nsgaEpochs" value="180" min="10" max="400" />
+              </div>
+              <div class="field">
+                <label for="nsgaSeed">Seed</label>
+                <input type="number" id="nsgaSeed" value="42" min="0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-panel: Min-Ball -->
+          <div id="ctrl-minball" hidden>
+            <div class="control-group">
+              <label>Point Cloud Presets</label>
+              <div class="btn-grid">
+                <button class="btn btn-sm" id="mbPresetRandom">Random 25 Pts</button>
+                <button class="btn btn-sm" id="mbPresetCluster">3-Cluster 30 Pts</button>
+                <button class="btn btn-sm" id="mbUndoBtn">Undo Point</button>
+                <button class="btn btn-sm" id="mbClearBtn">Clear</button>
+              </div>
+            </div>
+            <div class="control-row">
+              <div class="field">
+                <label for="mbEpochs">Epochs</label>
+                <input type="number" id="mbEpochs" value="180" min="20" max="500" />
+              </div>
+              <div class="field">
+                <label for="mbSeed">Seed</label>
+                <input type="number" id="mbSeed" value="42" min="0" />
+              </div>
+            </div>
+            <p class="hint">Click the canvas to place points, right-click to remove.</p>
+          </div>
+
+          <div class="action-bar mt-sm">
+            <button class="btn btn-primary" id="btnRunCont">Run Experiment</button>
+            <button class="btn btn-outline" id="btnExportContSvg" disabled>Export SVG</button>
+          </div>
+
+          <div class="metrics-box" id="contMetrics"></div>
+        </aside>
+
+        <div class="stage-col">
+          <div class="results-split">
+            <div class="card stage-card">
+              <div class="stage-header">
+                <h2 id="contCanvasTitle">2D Contour &amp; Swarm Replay</h2>
+                <select id="contReplaySolver" class="compact-select"></select>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="contMainCanvas" width="500" height="420"></canvas>
+              </div>
+              <div class="playback-bar">
+                <button class="btn btn-sm" id="contPlayBtn" disabled>Play</button>
+                <input type="range" id="contPlaybackSlider" min="0" max="0" value="0" disabled />
+                <span class="playback-label" id="contPlaybackLabel">Epoch -</span>
+              </div>
+            </div>
+
+            <div class="card stage-card">
+              <div class="stage-header">
+                <h2 id="contChartTitle">Convergence Curve</h2>
+                <label class="check-line compact" id="contLogYWrap">
+                  <input type="checkbox" id="contLogY" checked />
+                  <span>Log10 Y</span>
+                </label>
+              </div>
+              <canvas id="contConvCanvas" width="500" height="270"></canvas>
+              <div class="table-scroll mt-sm">
+                <table class="data-table" id="contTable">
+                  <thead>
+                    <tr>
+                      <th>Solver</th>
+                      <th>Best / Error</th>
+                      <th>Steps</th>
+                      <th>Time (ms)</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
