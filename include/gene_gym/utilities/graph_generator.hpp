@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <numeric>
 #include <random>
+#include <ranges>
 #include <vector>
 
 namespace gene_gym {
@@ -19,8 +20,9 @@ using AdjacencyMatrix = std::vector<std::vector<int>>;
 namespace detail {
 inline void deduplicate_adj(AdjacencyList &g) {
     for (auto &neighbors : g) {
-        std::sort(neighbors.begin(), neighbors.end());
-        neighbors.erase(std::unique(neighbors.begin(), neighbors.end()), neighbors.end());
+        std::ranges::sort(neighbors);
+        const auto dup = std::ranges::unique(neighbors);
+        neighbors.erase(dup.begin(), dup.end());
     }
 }
 } // namespace detail
@@ -34,7 +36,7 @@ AdjacencyList random_tree(int size, RNG &rng) {
     AdjacencyList g(size);
     std::vector<int> ord(size);
     std::iota(ord.begin(), ord.end(), 0);
-    std::shuffle(ord.begin(), ord.end(), rng);
+    std::ranges::shuffle(ord, rng);
 
     for (int i = 1; i < size; ++i) {
         std::uniform_int_distribution<int> dist(0, i - 1);

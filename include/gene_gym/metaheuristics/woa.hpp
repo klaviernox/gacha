@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../utilities/bounds.hpp"
+#include "../utilities/concepts.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <numbers>
 #include <random>
 #include <type_traits>
 #include <utility>
@@ -30,7 +32,7 @@ struct WOAConfig {
 
 namespace detail {
 
-constexpr double kTwoPi = 6.28318530717958647692;
+constexpr double kTwoPi = 2.0 * std::numbers::pi;
 
 template <typename Score>
 struct DiscreteIndividual {
@@ -144,6 +146,7 @@ std::vector<DiscreteIndividual<Score>> init_discrete_population(int pop_size,
 class WhaleOptimization {
   public:
     template <typename EvalFn>
+        requires concepts::ContinuousObjective<EvalFn>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         double init_low,
@@ -260,6 +263,7 @@ class WhaleOptimization {
      * @brief Bounded continuous WOA minimization using @p bounds for initialization and repair.
      */
     template <typename EvalFn>
+        requires concepts::ContinuousObjective<EvalFn>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         const ContinuousBounds &bounds,
@@ -276,8 +280,8 @@ class WhaleOptimization {
      */
     template <typename Score = void,
               typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, WOAConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -340,6 +344,7 @@ class WhaleOptimization {
      * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -372,8 +377,8 @@ class HybridGAWOA {
   public:
     template <typename Score = void,
               typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, HybridGAWOAConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -490,6 +495,7 @@ class HybridGAWOA {
      * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,

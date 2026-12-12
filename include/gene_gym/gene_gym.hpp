@@ -8,6 +8,7 @@
 // Utilities
 #include "utilities/benchmarks.hpp"
 #include "utilities/bounds.hpp"
+#include "utilities/concepts.hpp"
 #include "utilities/dsu.hpp"
 #include "utilities/graph_generator.hpp"
 #include "utilities/operators.hpp"

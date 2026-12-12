@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../utilities/bounds.hpp"
+#include "../utilities/concepts.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
@@ -58,6 +59,8 @@ inline Schedule logarithmic(double c = 3000.0) {
 class SimulatedAnnealing {
   public:
     template <typename State, typename Score, typename EvalFn, typename BetterFn, typename PerturbFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, State> &&
+                 std::invocable<PerturbFn &, const State &, double, std::mt19937 &>
     static OptimizationResult<State, Score> solve(
         const State &initial_state,
         EvalFn &&evaluate,
@@ -172,6 +175,7 @@ class SimulatedAnnealing {
      * @brief Bounded continuous SA minimization using @p bounds for initialization and repair.
      */
     template <typename EvalFn>
+        requires concepts::ContinuousObjective<EvalFn>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         const ContinuousBounds &bounds,
@@ -189,8 +193,8 @@ class SimulatedAnnealing {
      */
     template <typename Score = void,
               typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, SAConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -230,6 +234,7 @@ class SimulatedAnnealing {
      * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -250,8 +255,8 @@ class SimulatedAnnealing {
      */
     template <typename Score = void,
               typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, SAConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_permutation(int n,
                                   EvalFn &&evaluate,
                                   BetterFn &&is_better,
@@ -289,6 +294,7 @@ class SimulatedAnnealing {
      * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_permutation(int n,
                                   EvalFn &&evaluate,
                                   const SAConfig &config = {},

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../utilities/bounds.hpp"
+#include "../utilities/concepts.hpp"
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
 
@@ -36,6 +37,7 @@ struct DEConfig {
 class DifferentialEvolution {
   public:
     template <typename EvalFn>
+        requires concepts::ContinuousObjective<EvalFn>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         double init_low,
@@ -153,6 +155,7 @@ class DifferentialEvolution {
      * @brief Bounded continuous DE minimization using @p bounds for initialization and repair.
      */
     template <typename EvalFn>
+        requires concepts::ContinuousObjective<EvalFn>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         const ContinuousBounds &bounds,

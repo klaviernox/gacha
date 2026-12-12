@@ -20,11 +20,11 @@ class DisjointSetUnion {
         std::iota(parent_.begin(), parent_.end(), 0);
     }
 
-    int size() const noexcept { return size_; }
+    [[nodiscard]] int size() const noexcept { return size_; }
 
-    int component_count() const noexcept { return components_; }
+    [[nodiscard]] int component_count() const noexcept { return components_; }
 
-    bool is_connected() const noexcept { return components_ == 1; }
+    [[nodiscard]] bool is_connected() const noexcept { return components_ == 1; }
 
     int find(int u) {
         assert(0 <= u && u < size_);
@@ -35,7 +35,7 @@ class DisjointSetUnion {
         return u;
     }
 
-    bool same(int u, int v) {
+    [[nodiscard]] bool same(int u, int v) {
         assert(0 <= u && u < size_);
         assert(0 <= v && v < size_);
         return find(u) == find(v);

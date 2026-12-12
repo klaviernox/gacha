@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace gene_gym {
@@ -23,27 +25,32 @@ struct ContinuousBounds {
     double high = 0.0;
     BoundaryMode mode = BoundaryMode::Unconstrained;
 
-    static ContinuousBounds unconstrained() noexcept { return {}; }
+    [[nodiscard]] static constexpr ContinuousBounds unconstrained() noexcept { return {}; }
 
-    static ContinuousBounds clamp(double lo, double hi) noexcept {
+    [[nodiscard]] static constexpr ContinuousBounds clamp(double lo, double hi) noexcept {
         return {lo, hi, BoundaryMode::Clamp};
     }
 
-    static ContinuousBounds reflect(double lo, double hi) noexcept {
+    [[nodiscard]] static constexpr ContinuousBounds reflect(double lo, double hi) noexcept {
         return {lo, hi, BoundaryMode::Reflect};
     }
 };
 
 /**
- * @brief Enforces @p bounds on a continuous position vector, optionally adjusting @p velocity.
+ * @brief Enforces @p bounds on a continuous position span, optionally adjusting @p velocity.
  */
-inline void apply_bounds(std::vector<double> &position,
+inline void apply_bounds(std::span<double> position,
                          const ContinuousBounds &bounds,
-                         std::vector<double> *velocity = nullptr) {
+                         std::span<double> velocity = {}) {
     if (bounds.mode == BoundaryMode::Unconstrained) {
         return;
     }
     detail::require(bounds.low <= bounds.high, "apply_bounds: bounds.low must be <= bounds.high");
+    const bool has_velocity = !velocity.empty();
+    if (has_velocity) {
+        detail::require(velocity.size() == position.size(),
+                        "apply_bounds: velocity dimension must match position");
+    }
 
     const std::size_t dim = position.size();
     const double lo = bounds.low;
@@ -53,13 +60,13 @@ inline void apply_bounds(std::vector<double> &position,
         for (std::size_t d = 0; d < dim; ++d) {
             if (position[d] < lo) {
                 position[d] = lo;
-                if (velocity != nullptr && (*velocity)[d] < 0.0) {
-                    (*velocity)[d] = 0.0;
+                if (has_velocity && velocity[d] < 0.0) {
+                    velocity[d] = 0.0;
                 }
             } else if (position[d] > hi) {
                 position[d] = hi;
-                if (velocity != nullptr && (*velocity)[d] > 0.0) {
-                    (*velocity)[d] = 0.0;
+                if (has_velocity && velocity[d] > 0.0) {
+                    velocity[d] = 0.0;
                 }
             }
         }
@@ -69,11 +76,9 @@ inline void apply_bounds(std::vector<double> &position,
     // Reflect mode
     const double span = hi - lo;
     if (span <= 0.0) {
-        for (std::size_t d = 0; d < dim; ++d) {
-            position[d] = lo;
-            if (velocity != nullptr) {
-                (*velocity)[d] = 0.0;
-            }
+        std::ranges::fill(position, lo);
+        if (has_velocity) {
+            std::ranges::fill(velocity, 0.0);
         }
         return;
     }
@@ -93,10 +98,19 @@ inline void apply_bounds(std::vector<double> &position,
         } else {
             position[d] = hi - (offset - span);
         }
-        if (velocity != nullptr) {
-            (*velocity)[d] = -(*velocity)[d];
+        if (has_velocity) {
+            velocity[d] = -velocity[d];
         }
     }
+}
+
+/**
+ * @brief Pointer-velocity overload retained for convenient optional velocity adjustment.
+ */
+inline void apply_bounds(std::span<double> position,
+                         const ContinuousBounds &bounds,
+                         std::vector<double> *velocity) {
+    apply_bounds(position, bounds, velocity != nullptr ? std::span<double>{*velocity} : std::span<double>{});
 }
 
 } // namespace gene_gym

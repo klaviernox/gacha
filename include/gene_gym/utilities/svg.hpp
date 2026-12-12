@@ -6,11 +6,13 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <format>
 #include <fstream>
-#include <iomanip>
 #include <limits>
+#include <ranges>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -73,15 +75,15 @@ inline const std::array<const char *, 7> &palette() {
     return kColors;
 }
 
-inline std::string pick_color(const std::string &override_color, std::size_t idx) {
+inline std::string pick_color(std::string_view override_color, std::size_t idx) {
     if (!override_color.empty()) {
-        return override_color;
+        return std::string(override_color);
     }
     const auto &pal = palette();
     return pal[idx % pal.size()];
 }
 
-inline std::string escape_xml(const std::string &s) {
+inline std::string escape_xml(std::string_view s) {
     std::string out;
     out.reserve(s.size());
     for (char c : s) {
@@ -98,32 +100,33 @@ inline std::string escape_xml(const std::string &s) {
 }
 
 inline std::string fmt_num(double v, int precision = 2) {
-    std::ostringstream oss;
-    oss << std::fixed << std::setprecision(precision) << v;
-    return oss.str();
+    return std::format("{:.{}f}", v, precision);
 }
 
 inline std::string fmt_tick(double v) {
-    std::ostringstream oss;
     const double av = std::abs(v);
     if (av == 0.0) {
-        oss << "0";
-    } else if (av >= 1e4 || av < 1e-2) {
-        oss << std::scientific << std::setprecision(1) << v;
-    } else if (std::abs(v - std::round(v)) < 1e-9) {
-        oss << static_cast<long long>(std::llround(v));
-    } else {
-        oss << std::fixed << std::setprecision(2) << v;
+        return "0";
     }
-    return oss.str();
+    if (av >= 1e4 || av < 1e-2) {
+        return std::format("{:.1e}", v);
+    }
+    if (std::abs(v - std::round(v)) < 1e-9) {
+        return std::format("{}", static_cast<long long>(std::llround(v)));
+    }
+    return std::format("{:.2f}", v);
 }
 
 inline void write_header(std::ostringstream &out, int width, int height) {
-    out << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << width << "\" height=\""
-        << height << "\" viewBox=\"0 0 " << width << " " << height
-        << "\" font-family=\"-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif\">\n";
-    out << "  <rect x=\"1\" y=\"1\" width=\"" << (width - 2) << "\" height=\"" << (height - 2)
-        << "\" rx=\"10\" fill=\"#ffffff\" stroke=\"#e2e8f0\" stroke-width=\"1.5\"/>\n";
+    out << std::format(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{0}\" height=\"{1}\" viewBox=\"0 0 {0} {1}\" "
+        "font-family=\"-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif\">\n"
+        "  <rect x=\"1\" y=\"1\" width=\"{2}\" height=\"{3}\" rx=\"10\" fill=\"#ffffff\" "
+        "stroke=\"#e2e8f0\" stroke-width=\"1.5\"/>\n",
+        width,
+        height,
+        width - 2,
+        height - 2);
 }
 
 inline void pad_interval(double &lo, double &hi, double pad_frac = 0.06) {
@@ -229,12 +232,11 @@ inline void draw_xy_panel(std::ostringstream &out,
             << fmt_tick(vx) << "</text>\n";
     }
 
-    for (std::size_t idx = 0; idx < panel.series.size(); ++idx) {
-        const auto &s = panel.series[idx];
+    for (auto [idx, s] : std::views::enumerate(panel.series)) {
         if (s.points.empty()) {
             continue;
         }
-        const std::string color = pick_color(s.color, idx);
+        const std::string color = pick_color(s.color, static_cast<std::size_t>(idx));
         if (s.points.size() >= 2) {
             out << "  <polyline fill=\"none\" stroke=\"" << color << "\" stroke-width=\"2.1\" "
                 << "stroke-linejoin=\"round\" stroke-linecap=\"round\" points=\"";

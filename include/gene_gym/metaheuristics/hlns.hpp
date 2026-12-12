@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../utilities/concepts.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
@@ -29,6 +30,8 @@ struct LNSConfig {
 class LargeNeighborhoodSearch {
   public:
     template <typename State, typename Score, typename EvalFn, typename BetterFn, typename DestroyRepairFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, State> &&
+                 std::invocable<DestroyRepairFn &, const State &, int, std::mt19937 &>
     static OptimizationResult<State, Score> solve(const State &initial_state,
                                          EvalFn &&evaluate,
                                          BetterFn &&is_better,
@@ -101,8 +104,8 @@ class TraceGuidedHLNS {
   public:
     template <typename Score = void,
               typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, HLNSConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_permutation(int n,
                                   EvalFn &&evaluate,
                                   BetterFn &&is_better,
@@ -300,6 +303,7 @@ class TraceGuidedHLNS {
      * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_permutation(int n, EvalFn &&evaluate, const HLNSConfig &config = {}) {
         return solve_permutation<void>(n, std::forward<EvalFn>(evaluate), std::less<>{}, config);
     }

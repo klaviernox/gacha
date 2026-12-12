@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../utilities/concepts.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
@@ -40,6 +41,8 @@ struct TabuConfig {
 class TabuSearch {
   public:
     template <typename State, typename EvalFn, typename BetterFn, typename NeighborsFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, State> &&
+                 std::invocable<NeighborsFn &, const State &, int, std::mt19937 &>
     static auto solve(const State &initial_state,
                       EvalFn &&evaluate,
                       BetterFn &&is_better,
@@ -130,8 +133,8 @@ class TabuSearch {
      * @brief Convenience wrapper for integer-vector optimization in [min_val, max_val].
      */
     template <typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, TabuConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -215,6 +218,7 @@ class TabuSearch {
      * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -228,8 +232,8 @@ class TabuSearch {
      * @brief Convenience wrapper for permutation optimization over {0, ..., n - 1} using 2-opt moves.
      */
     template <typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, TabuConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_permutation(int n,
                                   EvalFn &&evaluate,
                                   BetterFn &&is_better,
@@ -291,6 +295,7 @@ class TabuSearch {
      * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_permutation(int n, EvalFn &&evaluate, const TabuConfig &config = {}) {
         return solve_permutation(n, std::forward<EvalFn>(evaluate), std::less<>{}, config);
     }

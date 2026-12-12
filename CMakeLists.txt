@@ -1,7 +1,7 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)
 project(gene_gym VERSION 0.2.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -13,13 +13,15 @@ string(COMPARE EQUAL "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}" GENE_GY
 add_library(gene_gym INTERFACE)
 add_library(gene_gym::gene_gym ALIAS gene_gym)
 
+target_compile_features(gene_gym INTERFACE cxx_std_23)
+
 target_include_directories(gene_gym INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 if(MSVC)
-    target_compile_options(gene_gym INTERFACE /W4)
+    target_compile_options(gene_gym INTERFACE /W4 /Zc:__cplusplus)
 else()
     target_compile_options(gene_gym INTERFACE -Wall -Wextra -Wpedantic)
 endif()
