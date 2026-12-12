@@ -84,23 +84,23 @@ concept DistanceMetric =
     std::convertible_to<std::invoke_result_t<Fn &, const Genome &, const Genome &>, double>;
 
 /**
- * @brief Stateless minimization comparator using C++23 static call operator.
+ * @brief Stateless minimization comparator constrained by C++20/23 concepts.
  */
 struct LessComparator {
     template <typename T>
         requires std::totally_ordered<T>
-    static constexpr bool operator()(const T &a, const T &b) noexcept(noexcept(a < b)) {
+    constexpr bool operator()(const T &a, const T &b) const noexcept(noexcept(a < b)) {
         return a < b;
     }
 };
 
 /**
- * @brief Stateless maximization comparator using C++23 static call operator.
+ * @brief Stateless maximization comparator constrained by C++20/23 concepts.
  */
 struct GreaterComparator {
     template <typename T>
         requires std::totally_ordered<T>
-    static constexpr bool operator()(const T &a, const T &b) noexcept(noexcept(a > b)) {
+    constexpr bool operator()(const T &a, const T &b) const noexcept(noexcept(a > b)) {
         return a > b;
     }
 };

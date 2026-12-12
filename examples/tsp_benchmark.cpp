@@ -22,7 +22,7 @@ int exact_dp_tsp(const std::vector<std::vector<int>> &dist) {
     const int n = static_cast<int>(dist.size());
     const int inf = std::numeric_limits<int>::max() / 4;
     const int full_mask = (1 << n) - 1;
-    std::vector<std::vector<int>> dp(1 << n, std::vector<int>(n, inf));
+    std::vector<std::vector<int>> dp(static_cast<std::size_t>(1) << n, std::vector<int>(n, inf));
     dp[1][0] = 0;
 
     for (int mask = 1; mask <= full_mask; ++mask) {

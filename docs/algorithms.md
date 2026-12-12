@@ -39,7 +39,7 @@ All headers live under `include/gene_gym/` and require only the C++23 standard l
 | Header | Main API | Notes |
 |---|---|---|
 | `utilities/result.hpp` | `OptimizationResult<Solution, Score>`, `ExpectedResult<T>`, `try_solve` | Unified return type and `std::expected`-based non-throwing solver wrapper |
-| `utilities/concepts.hpp` | `concepts::{RngInitializer, Evaluator, ScoreComparator, ContinuousObjective, MultiObjectiveObjective, ...}` | C++20/23 concept constraints and C++23 `static operator()` comparators (`LessComparator`, `GreaterComparator`) |
+| `utilities/concepts.hpp` | `concepts::{RngInitializer, Evaluator, ScoreComparator, ContinuousObjective, MultiObjectiveObjective, ...}` | C++20/23 concept constraints and concept-constrained comparators (`LessComparator`, `GreaterComparator`) |
 | `utilities/bounds.hpp` | `ContinuousBounds`, `apply_bounds` | `BoundaryMode::Unconstrained`, `Clamp`, and `Reflect` domain policies shared across all continuous solvers |
 | `utilities/benchmarks.hpp` | `benchmarks::sphere`, `rastrigin`, `rosenbrock`, `ackley`, `zdt1`, `zdt3` | Single-objective and bi-objective (`ZDT1`, `ZDT3`) standard test functions |
 | `utilities/dsu.hpp` | `DisjointSetUnion` | Path compression + union by size |

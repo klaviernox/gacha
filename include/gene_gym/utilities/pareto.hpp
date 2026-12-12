@@ -16,7 +16,7 @@ using CostVector = std::vector<double>;
  * @brief Strict weak ordering over multi-objective cost vectors (lexicographical).
  */
 struct LexCostLess {
-    static bool operator()(std::span<const double> a, std::span<const double> b) {
+    bool operator()(std::span<const double> a, std::span<const double> b) const {
         return std::ranges::lexicographical_compare(a, b);
     }
 };

@@ -6,8 +6,15 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <version>
 
-static_assert(__cplusplus >= 202302L, "gene_gym requires C++23");
+#if defined(_MSC_VER)
+static_assert(_MSVC_LANG > 202002L, "gene_gym requires C++23 mode");
+#else
+static_assert(__cplusplus >= 202302L, "gene_gym requires C++23 mode");
+#endif
+static_assert(__cpp_lib_expected >= 202202L, "gene_gym requires std::expected");
+static_assert(__cpp_lib_ranges_zip >= 202110L, "gene_gym requires std::views::zip");
 
 // Concept checks for generic and convenience solver contracts
 static_assert(gene_gym::concepts::ContinuousObjective<decltype(gene_gym::benchmarks::sphere)>);
@@ -36,10 +43,10 @@ int main() {
     GGYM_CHECK(std::abs(clamped[0] - 3.0) < 1e-12);
     GGYM_CHECK(std::abs(clamped[1] - (-2.0)) < 1e-12);
 
-    // C++23 static operator() on LessComparator / GreaterComparator / LexCostLess
-    GGYM_CHECK(gene_gym::concepts::LessComparator::operator()(1, 2));
-    GGYM_CHECK(gene_gym::concepts::GreaterComparator::operator()(5, 2));
-    GGYM_CHECK(gene_gym::pareto::LexCostLess::operator()(
+    // Stateless concept-constrained comparators (LessComparator / GreaterComparator / LexCostLess)
+    GGYM_CHECK(gene_gym::concepts::LessComparator{}(1, 2));
+    GGYM_CHECK(gene_gym::concepts::GreaterComparator{}(5, 2));
+    GGYM_CHECK(gene_gym::pareto::LexCostLess{}(
         std::array<double, 2>{1.0, 2.0}, std::array<double, 2>{1.0, 3.0}));
 
     // C++20/23 defaulted <=> on GridCoord

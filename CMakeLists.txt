@@ -21,7 +21,7 @@ target_include_directories(gene_gym INTERFACE
 )
 
 if(MSVC)
-    target_compile_options(gene_gym INTERFACE /W4)
+    target_compile_options(gene_gym INTERFACE /W4 /Zc:__cplusplus)
 else()
     target_compile_options(gene_gym INTERFACE -Wall -Wextra -Wpedantic)
 endif()
