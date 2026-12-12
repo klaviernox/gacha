@@ -12,6 +12,7 @@
 #include "utilities/graph_generator.hpp"
 #include "utilities/operators.hpp"
 #include "utilities/pareto.hpp"
+#include "utilities/result.hpp"
 
 // Metaheuristics
 #include "metaheuristics/aco.hpp"

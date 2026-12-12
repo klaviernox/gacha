@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../utilities/bounds.hpp"
+#include "../utilities/result.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -29,25 +30,18 @@ struct DEConfig {
     std::uint32_t seed = std::random_device{}();
 };
 
-struct DEResult {
-    double best_value = 0.0;
-    std::vector<double> best_position;
-    int converged_epoch = 0;
-    int total_epochs = 0;
-    std::vector<double> history{};
-};
-
 /**
  * @brief Differential Evolution (DE) solver for continuous minimization.
  */
 class DifferentialEvolution {
   public:
     template <typename EvalFn>
-    static DEResult minimize(int dimension,
-                             EvalFn &&fitness,
-                             double init_low = -5.0,
-                             double init_high = 5.0,
-                             const DEConfig &config = {}) {
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        double init_low,
+        double init_high,
+        EvalFn &&fitness,
+        const DEConfig &config = {}) {
         assert(dimension > 0);
         assert(config.population_size >= 4 && config.max_epochs > 0);
         assert(config.mutation_factor > 0.0 && config.crossover_rate >= 0.0 &&
@@ -146,8 +140,23 @@ class DifferentialEvolution {
             }
         }
 
-        return DEResult{
+        return OptimizationResult<std::vector<double>, double>{
             best_value, std::move(best_pos), converged_epoch, total_epochs, std::move(history)};
+    }
+
+    /**
+     * @brief Bounded continuous DE minimization using @p bounds for initialization and repair.
+     */
+    template <typename EvalFn>
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        const ContinuousBounds &bounds,
+        EvalFn &&fitness,
+        const DEConfig &config = {}) {
+        DEConfig eff = config;
+        eff.bounds = bounds;
+        return solve_continuous(
+            dimension, bounds.low, bounds.high, std::forward<EvalFn>(fitness), eff);
     }
 };
 

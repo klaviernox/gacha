@@ -2,6 +2,7 @@
 
 #include "../utilities/bounds.hpp"
 #include "../utilities/operators.hpp"
+#include "../utilities/result.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -23,14 +24,6 @@ struct SAConfig {
     ContinuousBounds bounds{};
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
-};
-
-template <typename State, typename Score>
-struct SAResult {
-    Score best_score;
-    State best_state;
-    int iterations = 0;
-    std::vector<Score> history{};
 };
 
 namespace cooling {
@@ -65,12 +58,13 @@ inline Schedule logarithmic(double c = 3000.0) {
 class SimulatedAnnealing {
   public:
     template <typename State, typename Score, typename EvalFn, typename BetterFn, typename PerturbFn>
-    static SAResult<State, Score> solve(const State &initial_state,
-                                        EvalFn &&evaluate,
-                                        BetterFn &&is_better,
-                                        PerturbFn &&perturb,
-                                        const cooling::Schedule &schedule = cooling::exponential(),
-                                        const SAConfig &config = {}) {
+    static OptimizationResult<State, Score> solve(
+        const State &initial_state,
+        EvalFn &&evaluate,
+        BetterFn &&is_better,
+        PerturbFn &&perturb,
+        const cooling::Schedule &schedule = cooling::exponential(),
+        const SAConfig &config = {}) {
         std::mt19937 rng(config.seed);
         std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
 
@@ -82,6 +76,7 @@ class SimulatedAnnealing {
 
         double temperature = config.initial_temp;
         int iter = 0;
+        int converged_iter = 0;
         std::vector<Score> history;
         if (config.record_history && config.max_iterations > 0) {
             history.reserve(config.max_iterations);
@@ -101,6 +96,7 @@ class SimulatedAnnealing {
                 if (is_better(current_score, best_score)) {
                     best_state = current_state;
                     best_score = current_score;
+                    converged_iter = iter + 1;
                 }
             } else {
                 const double diff =
@@ -120,14 +116,15 @@ class SimulatedAnnealing {
             temperature = schedule(temperature, iter);
         }
 
-        return SAResult<State, Score>{best_score, std::move(best_state), iter, std::move(history)};
+        return OptimizationResult<State, Score>{
+            best_score, std::move(best_state), converged_iter, iter, std::move(history)};
     }
 
     /**
      * @brief Continuous SA minimization with temperature-scaled Gaussian perturbations and bounds.
      */
     template <typename EvalFn>
-    static SAResult<std::vector<double>, double> solve_continuous(
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         double init_low,
         double init_high,
@@ -165,6 +162,22 @@ class SimulatedAnnealing {
                                                   perturb_fn,
                                                   schedule,
                                                   config);
+    }
+
+    /**
+     * @brief Bounded continuous SA minimization using @p bounds for initialization and repair.
+     */
+    template <typename EvalFn>
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        const ContinuousBounds &bounds,
+        EvalFn &&fitness,
+        const SAConfig &config = {},
+        const cooling::Schedule &schedule = cooling::exponential()) {
+        SAConfig eff = config;
+        eff.bounds = bounds;
+        return solve_continuous(
+            dimension, bounds.low, bounds.high, std::forward<EvalFn>(fitness), eff, schedule);
     }
 
     /**

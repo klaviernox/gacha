@@ -138,13 +138,13 @@ int main(int argc, char **argv) {
         pso_cfg.max_epochs = 400;
         pso_cfg.patience = 20;
         pso_cfg.seed = rng();
-        auto pso_res = gene_gym::ContinuousPSO::minimize(
+        auto pso_res = gene_gym::ContinuousPSO::solve_continuous(
             dim,
+            0.0,
+            1000.0,
             [&](const std::vector<double> &center) {
                 return std::sqrt(max_dist_sq(points, center));
             },
-            0.0,
-            1000.0,
             pso_cfg);
         auto t2 = std::chrono::steady_clock::now();
         const auto pso_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
@@ -177,7 +177,7 @@ int main(int argc, char **argv) {
         const double exact_3d = (dim == 3) ? exact_3d_min_ball(points) : -1.0;
 
         std::cout << std::left << std::setw(6) << dim << std::setw(14) << std::fixed
-                  << std::setprecision(3) << pso_res.best_value << std::setw(14) << sa_radius
+                  << std::setprecision(3) << pso_res.best_score << std::setw(14) << sa_radius
                   << std::setw(10) << pso_ms << std::setw(10) << sa_ms;
         if (dim == 3) {
             std::cout << std::setw(14) << exact_3d;
@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
         std::cout << "\n";
 
         if (csv.is_open()) {
-            csv << dim << "," << pso_res.best_value << "," << sa_radius << "," << pso_ms << ","
+            csv << dim << "," << pso_res.best_score << "," << sa_radius << "," << pso_ms << ","
                 << sa_ms << "," << exact_3d << "\n";
         }
     }

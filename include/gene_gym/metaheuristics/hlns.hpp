@@ -1,6 +1,7 @@
 #pragma once
 
-#include "ga.hpp"
+#include "../utilities/operators.hpp"
+#include "../utilities/result.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -21,22 +22,13 @@ struct LNSConfig {
     std::uint32_t seed = std::random_device{}();
 };
 
-template <typename State, typename Score>
-struct LNSResult {
-    Score best_score;
-    State best_state;
-    int converged_iteration = 0;
-    int total_iterations = 0;
-    std::vector<Score> history{};
-};
-
 /**
  * @brief Generic Large Neighborhood Search (Destroy-and-Repair) solver.
  */
 class LargeNeighborhoodSearch {
   public:
     template <typename State, typename Score, typename EvalFn, typename BetterFn, typename DestroyRepairFn>
-    static LNSResult<State, Score> solve(const State &initial_state,
+    static OptimizationResult<State, Score> solve(const State &initial_state,
                                          EvalFn &&evaluate,
                                          BetterFn &&is_better,
                                          DestroyRepairFn &&destroy_and_repair,
@@ -80,7 +72,7 @@ class LargeNeighborhoodSearch {
             }
         }
 
-        return LNSResult<State, Score>{
+        return OptimizationResult<State, Score>{
             best_score, std::move(best), converged_iter, total_iters, std::move(history)};
     }
 };
@@ -298,7 +290,7 @@ class TraceGuidedHLNS {
             }
         }
 
-        return GAResult<std::vector<int>, ActualScore>{
+        return OptimizationResult<std::vector<int>, ActualScore>{
             best.score, std::move(best.perm), converged_epoch, total_epochs, std::move(history)};
     }
 

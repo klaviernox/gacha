@@ -4,9 +4,10 @@ A zero-dependency, header-only C++17 library of classic metaheuristic, heuristic
 
 ## Highlights
 
-- **Exact Search**: Multi-Objective A\* (`GridMOAStar`) with Tarjan dead-end trimming, corridor contraction, and MST keypoint heuristics
-- **Continuous & Discrete Metaheuristics**: `SimulatedAnnealing`, `GeneticAlgorithm`, `TraceGuidedHLNS`, `COEAS`, `DifferentialEvolution`, `WhaleOptimization` (`HybridGAWOA`), `PSO` (`BinaryMaxCutPSO` / `HybridMaxCutPSO`), `TabuSearch`, and `AntColonyTSP`
-- **Shared Utilities**: Box bounds (`Clamp` / `Reflect`), benchmark suite (`Sphere`, `Rastrigin`, `Rosenbrock`, `Ackley`), `DisjointSetUnion`, graph/TSP generators, `ParetoMap`, and opt-in `record_history` convergence tracking
+- **Two-Layer Unified API**: Generic `solve` kernels for custom state representations alongside zero-boilerplate `solve_continuous`, `solve_discrete`, and `solve_permutation` entry points (all single-objective solvers return `OptimizationResult<Solution, Score>`)
+- **Exact & Multi-Objective Search**: `GridMOAStar` (Tarjan dead-end trimming, corridor contraction, MST keypoint heuristic) and `NSGA2` (fast non-dominated sorting, crowding distance, SBX)
+- **Single-Objective Metaheuristics**: `SimulatedAnnealing`, `GeneticAlgorithm`, `TraceGuidedHLNS`, `COEAS`, `DifferentialEvolution`, `WhaleOptimization` (`HybridGAWOA`), `PSO` (`BinaryMaxCutPSO` / `HybridMaxCutPSO`), `TabuSearch`, and `AntColonyTSP`
+- **Shared Utilities**: Box bounds (`Clamp` / `Reflect`), benchmark suite (`Sphere`, `Rastrigin`, `Rosenbrock`, `Ackley`, `ZDT1`, `ZDT3`), `DisjointSetUnion`, graph/TSP generators, `ParetoMap`, and opt-in `record_history` convergence tracking
 
 See [docs/algorithms.md](docs/algorithms.md) for the full module reference and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries and plotting.
 

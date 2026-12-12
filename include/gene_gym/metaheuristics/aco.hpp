@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../utilities/result.hpp"
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -19,15 +21,9 @@ struct ACOConfig {
     double beta = 3.0;
     double persistence = 0.9; // Pheromone retention factor per epoch (1 - evaporation)
     double q = 1.0;           // Pheromone deposit constant
+    int patience = 0;         // Early stop after `patience` epochs without improvement (<= 0 disables)
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
-};
-
-struct ACOResult {
-    int best_length = 0;
-    std::vector<int> best_path;
-    int converged_epoch = 0;
-    std::vector<int> history{};
 };
 
 /**
@@ -73,9 +69,10 @@ inline std::pair<int, std::vector<int>> nearest_neighbor_tsp(const std::vector<s
  */
 class AntColonyTSP {
   public:
-    static ACOResult solve(const std::vector<std::vector<int>> &dist,
-                           const ACOConfig &config = {},
-                           double initial_pheromone = -1.0) {
+    static OptimizationResult<std::vector<int>, int> solve(
+        const std::vector<std::vector<int>> &dist,
+        const ACOConfig &config = {},
+        double initial_pheromone = -1.0) {
         const int n = static_cast<int>(dist.size());
         assert(n > 1);
         assert(config.ant_count > 0 && config.epochs > 0);
@@ -101,8 +98,8 @@ class AntColonyTSP {
         std::uniform_int_distribution<int> city_dist(0, n - 1);
         std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
 
-        ACOResult result;
-        result.best_length = std::numeric_limits<int>::max();
+        OptimizationResult<std::vector<int>, int> result;
+        result.best_score = std::numeric_limits<int>::max();
         if (config.record_history) {
             result.history.reserve(config.epochs);
         }
@@ -112,6 +109,7 @@ class AntColonyTSP {
         std::vector<double> weights(n, 0.0);
 
         for (int epoch = 1; epoch <= config.epochs; ++epoch) {
+            result.total_steps = epoch;
             for (int k = 0; k < config.ant_count; ++k) {
                 auto &path = ant_paths[k];
                 path.clear();
@@ -175,10 +173,10 @@ class AntColonyTSP {
                 tour_len += dist[path.back()][path.front()];
                 ant_lengths[k] = tour_len;
 
-                if (tour_len < result.best_length) {
-                    result.best_length = tour_len;
-                    result.best_path = path;
-                    result.converged_epoch = epoch;
+                if (tour_len < result.best_score) {
+                    result.best_score = tour_len;
+                    result.best_solution = path;
+                    result.converged_step = epoch;
                 }
             }
 
@@ -201,7 +199,11 @@ class AntColonyTSP {
             }
 
             if (config.record_history) {
-                result.history.push_back(result.best_length);
+                result.history.push_back(result.best_score);
+            }
+
+            if (config.patience > 0 && (epoch - result.converged_step) >= config.patience) {
+                break;
             }
         }
 

@@ -142,13 +142,13 @@ int main(int argc, char **argv) {
 
         std::cout << std::left << std::setw(5) << n << std::setw(9) << dp_opt << std::setw(9)
                   << greedy_ans << std::setw(9) << sa_res.best_score << std::setw(9)
-                  << aco_res.best_length << std::setw(9) << ga_res.best_score << std::setw(9)
+                  << aco_res.best_score << std::setw(9) << ga_res.best_score << std::setw(9)
                   << hlns_res.best_score << std::setw(8) << sa_ms << std::setw(8) << aco_ms
                   << std::setw(8) << ga_ms << std::setw(9) << hlns_ms << "\n";
 
         if (csv.is_open()) {
             csv << n << "," << dp_opt << "," << greedy_ans << "," << sa_res.best_score << ","
-                << aco_res.best_length << "," << ga_res.best_score << "," << hlns_res.best_score
+                << aco_res.best_score << "," << ga_res.best_score << "," << hlns_res.best_score
                 << "," << sa_ms << "," << aco_ms << "," << ga_ms << "," << hlns_ms << "\n";
         }
     }

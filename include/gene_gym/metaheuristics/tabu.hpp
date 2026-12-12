@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../utilities/operators.hpp"
+#include "../utilities/result.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -29,15 +30,6 @@ struct TabuConfig {
     int neighbor_sample_size = 0;
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
-};
-
-template <typename State, typename Score>
-struct TabuResult {
-    Score best_score;
-    State best_state;
-    int converged_iteration = 0;
-    int total_iterations = 0;
-    std::vector<Score> history{};
 };
 
 /**
@@ -128,7 +120,7 @@ class TabuSearch {
             }
         }
 
-        return TabuResult<State, Score>{
+        return OptimizationResult<State, Score>{
             best_score, std::move(best), converged_iter, total_iters, std::move(history)};
     }
 

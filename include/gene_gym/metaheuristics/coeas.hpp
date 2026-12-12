@@ -1,5 +1,8 @@
 #pragma once
 
+#include "../utilities/operators.hpp"
+#include "../utilities/result.hpp"
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -22,15 +25,6 @@ struct COEASConfig {
     int replacement_trials = 5;
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
-};
-
-template <typename Genome>
-struct COEASResult {
-    double best_fitness = 0.0;
-    Genome best_genome;
-    int converged_epoch = 0;
-    int total_epochs = 0;
-    std::vector<double> history{};
 };
 
 namespace detail {
@@ -272,7 +266,7 @@ class COEAS {
               typename DistFn,
               typename CrossoverFn,
               typename MutateFn>
-    static COEASResult<Genome> solve(InitFn &&init_genome,
+    static OptimizationResult<Genome, double> solve(InitFn &&init_genome,
                                      EvalOrigFn &&evaluate_original,
                                      EvalHelpFn &&evaluate_helper,
                                      DistFn &&distance_fn,
@@ -467,7 +461,7 @@ class COEAS {
             }
         }
 
-        return COEASResult<Genome>{
+        return OptimizationResult<Genome, double>{
             best.fitness, std::move(best.genome), converged_epoch, total_epochs, std::move(history)};
     }
 
@@ -475,22 +469,17 @@ class COEAS {
      * @brief Convenience wrapper for discrete integer-vector genomes in [min_val, max_val].
      */
     template <typename EvalOrigFn, typename EvalHelpFn>
-    static COEASResult<std::vector<int>> solve_discrete(int dimension,
-                                                        int min_val,
-                                                        int max_val,
-                                                        EvalOrigFn &&evaluate_original,
-                                                        EvalHelpFn &&evaluate_helper,
-                                                        const COEASConfig &config = {}) {
+    static OptimizationResult<std::vector<int>, double> solve_discrete(int dimension,
+                                                                       int min_val,
+                                                                       int max_val,
+                                                                       EvalOrigFn &&evaluate_original,
+                                                                       EvalHelpFn &&evaluate_helper,
+                                                                       const COEASConfig &config = {}) {
         assert(dimension > 0);
         assert(min_val <= max_val);
 
         auto init_fn = [&](std::mt19937 &rng) {
-            std::uniform_int_distribution<int> val_dist(min_val, max_val);
-            std::vector<int> genome(dimension);
-            for (int &x : genome) {
-                x = val_dist(rng);
-            }
-            return genome;
+            return detail::random_discrete(dimension, min_val, max_val, rng);
         };
 
         auto distance_fn = [&](const std::vector<int> &a, const std::vector<int> &b) {
@@ -517,11 +506,49 @@ class COEAS {
         };
 
         auto mutate_fn = [&](const std::vector<int> &g, std::mt19937 &rng) {
-            std::vector<int> next = g;
-            std::uniform_int_distribution<int> idx_dist(0, dimension - 1);
-            std::uniform_int_distribution<int> val_dist(min_val, max_val);
-            next[idx_dist(rng)] = val_dist(rng);
-            return next;
+            return detail::mutate_discrete(g, min_val, max_val, rng);
+        };
+
+        return solve<std::vector<int>>(init_fn,
+                                     std::forward<EvalOrigFn>(evaluate_original),
+                                     std::forward<EvalHelpFn>(evaluate_helper),
+                                     distance_fn,
+                                     crossover_fn,
+                                     mutate_fn,
+                                     config);
+    }
+
+    /**
+     * @brief Convenience wrapper for permutation genomes over {0, ..., n - 1}.
+     */
+    template <typename EvalOrigFn, typename EvalHelpFn>
+    static OptimizationResult<std::vector<int>, double> solve_permutation(
+        int n,
+        EvalOrigFn &&evaluate_original,
+        EvalHelpFn &&evaluate_helper,
+        const COEASConfig &config = {}) {
+        assert(n > 1);
+
+        auto init_fn = [n](std::mt19937 &rng) { return detail::random_permutation(n, rng); };
+
+        auto distance_fn = [n](const std::vector<int> &a, const std::vector<int> &b) {
+            int diff = 0;
+            for (int i = 0; i < n; ++i) {
+                if (a[i] != b[i]) {
+                    ++diff;
+                }
+            }
+            return static_cast<double>(diff) / static_cast<double>(n);
+        };
+
+        auto crossover_fn = [](const std::vector<int> &a,
+                               const std::vector<int> &b,
+                               std::mt19937 &rng) {
+            return detail::order_crossover(a, b, rng);
+        };
+
+        auto mutate_fn = [](const std::vector<int> &perm, std::mt19937 &rng) {
+            return detail::mutate_permutation(perm, rng);
         };
 
         return solve<std::vector<int>>(init_fn,

@@ -1,7 +1,8 @@
 #pragma once
 
 #include "../utilities/bounds.hpp"
-#include "ga.hpp"
+#include "../utilities/operators.hpp"
+#include "../utilities/result.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -21,16 +22,10 @@ struct WOAConfig {
     int max_epochs = 300;
     int patience = 30;
     double spiral_b = 1.0;
+    double eps = 1e-9;
     ContinuousBounds bounds{};
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
-};
-
-struct ContinuousWOAResult {
-    double best_value = 0.0;
-    std::vector<double> best_position;
-    int converged_epoch = 0;
-    std::vector<double> history{};
 };
 
 namespace detail {
@@ -149,11 +144,12 @@ std::vector<DiscreteIndividual<Score>> init_discrete_population(int pop_size,
 class WhaleOptimization {
   public:
     template <typename EvalFn>
-    static ContinuousWOAResult minimize(int dimension,
-                                        EvalFn &&fitness,
-                                        double init_low = 0.0,
-                                        double init_high = 1000.0,
-                                        const WOAConfig &config = {}) {
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        double init_low,
+        double init_high,
+        EvalFn &&fitness,
+        const WOAConfig &config = {}) {
         assert(dimension > 0);
         assert(config.population_size > 1 && config.max_epochs > 0);
 
@@ -184,12 +180,14 @@ class WhaleOptimization {
 
         int stagnation = 0;
         int converged_epoch = 0;
+        int total_epochs = 0;
         std::vector<double> history;
         if (config.record_history) {
             history.reserve(config.max_epochs);
         }
 
         for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
+            total_epochs = epoch;
             const double prev_best = best_score;
             const double a =
                 2.0 - 2.0 * static_cast<double>(epoch) / static_cast<double>(config.max_epochs);
@@ -240,7 +238,7 @@ class WhaleOptimization {
                 history.push_back(best_score);
             }
 
-            if (best_score < prev_best - 1e-9) {
+            if (best_score < prev_best - config.eps) {
                 stagnation = 0;
                 converged_epoch = epoch;
             } else {
@@ -251,7 +249,23 @@ class WhaleOptimization {
             }
         }
 
-        return ContinuousWOAResult{best_score, std::move(best_pos), converged_epoch, std::move(history)};
+        return OptimizationResult<std::vector<double>, double>{
+            best_score, std::move(best_pos), converged_epoch, total_epochs, std::move(history)};
+    }
+
+    /**
+     * @brief Bounded continuous WOA minimization using @p bounds for initialization and repair.
+     */
+    template <typename EvalFn>
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        const ContinuousBounds &bounds,
+        EvalFn &&fitness,
+        const WOAConfig &config = {}) {
+        WOAConfig eff = config;
+        eff.bounds = bounds;
+        return solve_continuous(
+            dimension, bounds.low, bounds.high, std::forward<EvalFn>(fitness), eff);
     }
 
     /**
@@ -313,7 +327,7 @@ class WhaleOptimization {
             }
         }
 
-        return GAResult<std::vector<int>, ActualScore>{
+        return OptimizationResult<std::vector<int>, ActualScore>{
             best.score, std::move(best.genome), last_improved_epoch, total_epochs, std::move(history)};
     }
 
@@ -468,7 +482,7 @@ class HybridGAWOA {
             }
         }
 
-        return GAResult<std::vector<int>, ActualScore>{
+        return OptimizationResult<std::vector<int>, ActualScore>{
             best.score, std::move(best.genome), last_improved_epoch, total_epochs, std::move(history)};
     }
 
