@@ -24,7 +24,7 @@ struct ACOConfig {
     double q = 1.0;           // Base pheromone deposit factor
     int patience = 0;         // Early stop after `patience` epochs without improvement (<= 0 disables)
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 /**

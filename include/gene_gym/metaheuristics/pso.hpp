@@ -28,7 +28,7 @@ struct PSOConfig {
     double eps = 1e-6;
     ContinuousBounds bounds{};
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 namespace detail {

@@ -56,9 +56,17 @@ endif()
 
 if(GENE_GYM_BUILD_TESTS)
     enable_testing()
-    add_executable(gene_gym_tests tests/test_all.cpp)
-    target_link_libraries(gene_gym_tests PRIVATE gene_gym::gene_gym)
-    add_test(NAME gene_gym_tests COMMAND gene_gym_tests)
+    foreach(test_name IN ITEMS
+        test_utilities
+        test_continuous_solvers
+        test_combinatorial_solvers
+        test_multiobjective_and_search
+        test_umbrella_and_validation
+    )
+        add_executable(${test_name} "tests/${test_name}.cpp")
+        target_link_libraries(${test_name} PRIVATE gene_gym::gene_gym)
+        add_test(NAME ${test_name} COMMAND ${test_name})
+    endforeach()
 
     # Verify every public header compiles standalone (twice for include-guard safety)
     # and links together cleanly across independent translation units (ODR check).

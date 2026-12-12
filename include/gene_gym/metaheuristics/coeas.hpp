@@ -25,7 +25,7 @@ struct COEASConfig {
     double mutation_rate = 0.2;
     int replacement_trials = 5;
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 namespace detail {

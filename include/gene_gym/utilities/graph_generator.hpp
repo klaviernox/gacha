@@ -45,7 +45,7 @@ AdjacencyList random_tree(int size, RNG &rng) {
     return g;
 }
 
-inline AdjacencyList random_tree(int size, std::uint32_t seed = std::random_device{}()) {
+inline AdjacencyList random_tree(int size, std::uint32_t seed = 42) {
     std::mt19937 rng(seed);
     return random_tree(size, rng);
 }
@@ -96,7 +96,7 @@ AdjacencyList random_graph(int size, int extra_edges, RNG &rng) {
 }
 
 inline AdjacencyList random_graph(int size, int extra_edges = 0,
-                                  std::uint32_t seed = std::random_device{}()) {
+                                  std::uint32_t seed = 42) {
     std::mt19937 rng(seed);
     return random_graph(size, extra_edges, rng);
 }
@@ -135,7 +135,7 @@ AdjacencyList sparse_graph(int size, RNG &rng) {
     return random_graph(size, dist(rng), rng);
 }
 
-inline AdjacencyList sparse_graph(int size, std::uint32_t seed = std::random_device{}()) {
+inline AdjacencyList sparse_graph(int size, std::uint32_t seed = 42) {
     std::mt19937 rng(seed);
     return sparse_graph(size, rng);
 }
@@ -186,7 +186,7 @@ AdjacencyList bipartite_graph(int size, RNG &rng) {
     return g;
 }
 
-inline AdjacencyList bipartite_graph(int size, std::uint32_t seed = std::random_device{}()) {
+inline AdjacencyList bipartite_graph(int size, std::uint32_t seed = 42) {
     std::mt19937 rng(seed);
     return bipartite_graph(size, rng);
 }
@@ -226,7 +226,7 @@ AdjacencyMatrix weighted_complete_graph(int size, int min_weight, int max_weight
 }
 
 inline AdjacencyMatrix weighted_complete_graph(int size, int min_weight = 10, int max_weight = 1000,
-                                               std::uint32_t seed = std::random_device{}()) {
+                                               std::uint32_t seed = 42) {
     std::mt19937 rng(seed);
     return weighted_complete_graph(size, min_weight, max_weight, rng);
 }

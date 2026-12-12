@@ -28,7 +28,7 @@ struct NSGA2Config {
     double eta_m = 20.0; // Polynomial mutation index (continuous)
     ContinuousBounds bounds{};
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 template <typename Genome>

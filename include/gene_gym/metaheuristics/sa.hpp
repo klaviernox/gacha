@@ -23,7 +23,7 @@ struct SAConfig {
     double step_scale = 0.25;
     ContinuousBounds bounds{};
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 namespace cooling {

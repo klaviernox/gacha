@@ -20,7 +20,7 @@ struct LNSConfig {
     int max_iterations = 500;
     int patience = 50;
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 /**
@@ -88,7 +88,7 @@ struct HLNSConfig {
     double mutation_rate = 0.15;
     double trace_decay = 0.5;
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 /**

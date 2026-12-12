@@ -27,10 +27,11 @@ struct TabuConfig {
     int max_iterations = 500;
     int patience = 80;
     int tabu_tenure = 15;
-    /// Maximum sampled permutation neighbors per step (0 = full 2-opt for n <= 24, else 128).
+    /// Maximum sampled neighbors per step (0 = full enumeration for small problems:
+    /// <= 24 permutation cities or <= 256 discrete neighbors; auto-caps larger dimensions).
     int neighbor_sample_size = 0;
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 /**
@@ -144,22 +145,25 @@ class TabuSearch {
         const std::vector<int> initial_state =
             detail::random_discrete(dimension, min_val, max_val, init_rng);
 
-        auto neighbors_fn = [dimension, min_val, max_val](
-                                const std::vector<int> &cur, int, std::mt19937 &) {
+        const int max_neighbors =
+            (max_val - min_val == 1) ? dimension : dimension * 2;
+        const int sample_limit = config.neighbor_sample_size > 0
+                                     ? std::min(config.neighbor_sample_size, max_neighbors)
+                                     : (max_neighbors <= 256 ? max_neighbors : 256);
+
+        auto neighbors_fn = [dimension, min_val, max_val, max_neighbors, sample_limit](
+                                const std::vector<int> &cur, int, std::mt19937 &rng) {
             std::vector<TabuNeighbor<std::vector<int>, std::uint64_t>> neighbors;
             if (min_val == max_val) {
                 return neighbors;
             }
-            if (max_val - min_val == 1) {
-                neighbors.reserve(dimension);
-                for (int u = 0; u < dimension; ++u) {
+
+            auto append_dim = [&](int u) {
+                if (max_val - min_val == 1) {
                     auto cand = cur;
                     cand[u] = (cand[u] == min_val) ? max_val : min_val;
                     neighbors.push_back({std::move(cand), static_cast<std::uint64_t>(u)});
-                }
-            } else {
-                neighbors.reserve(static_cast<std::size_t>(dimension) * 2);
-                for (int u = 0; u < dimension; ++u) {
+                } else {
                     if (cur[u] > min_val) {
                         auto cand = cur;
                         cand[u] -= 1;
@@ -174,6 +178,27 @@ class TabuSearch {
                                          static_cast<std::uint32_t>(cand[u]);
                         neighbors.push_back({std::move(cand), key});
                     }
+                }
+            };
+
+            neighbors.reserve(sample_limit);
+            if (sample_limit >= max_neighbors) {
+                for (int u = 0; u < dimension; ++u) {
+                    append_dim(u);
+                }
+            } else {
+                std::uniform_int_distribution<int> dim_dist(0, dimension - 1);
+                std::unordered_set<int> seen_dims;
+                seen_dims.reserve(sample_limit * 2);
+                while (static_cast<int>(neighbors.size()) < sample_limit &&
+                       static_cast<int>(seen_dims.size()) < dimension) {
+                    const int u = dim_dist(rng);
+                    if (seen_dims.insert(u).second) {
+                        append_dim(u);
+                    }
+                }
+                if (static_cast<int>(neighbors.size()) > sample_limit) {
+                    neighbors.resize(sample_limit);
                 }
             }
             return neighbors;
