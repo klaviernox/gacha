@@ -11,7 +11,7 @@
 #include <ranges>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 namespace graph {
 
 using AdjacencyList = std::vector<std::vector<int>>;
@@ -32,7 +32,7 @@ inline void deduplicate_adj(AdjacencyList &g) {
  */
 template <typename RNG = std::mt19937>
 AdjacencyList random_tree(int size, RNG &rng) {
-    gene_gym::detail::require(size > 1, "graph::random_tree: size must be > 1");
+    gacha::detail::require(size > 1, "graph::random_tree: size must be > 1");
     AdjacencyList g(size);
     std::vector<int> ord(size);
     std::iota(ord.begin(), ord.end(), 0);
@@ -57,7 +57,7 @@ inline AdjacencyList random_tree(int size, std::uint32_t seed = 42) {
  */
 template <typename RNG = std::mt19937>
 AdjacencyList random_graph(int size, int extra_edges, RNG &rng) {
-    gene_gym::detail::require(size > 1, "graph::random_graph: size must be > 1");
+    gacha::detail::require(size > 1, "graph::random_graph: size must be > 1");
     AdjacencyList g = random_tree(size, rng);
     if (size <= 3) {
         return g;
@@ -107,7 +107,7 @@ inline AdjacencyList random_graph(int size, int extra_edges = 0,
  * @brief Generate a complete undirected graph on @p size vertices.
  */
 inline AdjacencyList complete_graph(int size) {
-    gene_gym::detail::require(size > 1, "graph::complete_graph: size must be > 1");
+    gacha::detail::require(size > 1, "graph::complete_graph: size must be > 1");
     AdjacencyList g(size);
     for (int i = 0; i < size; ++i) {
         g[i].reserve(size - 1);
@@ -125,7 +125,7 @@ inline AdjacencyList complete_graph(int size) {
  */
 template <typename RNG = std::mt19937>
 AdjacencyList sparse_graph(int size, RNG &rng) {
-    gene_gym::detail::require(size > 1, "graph::sparse_graph: size must be > 1");
+    gacha::detail::require(size > 1, "graph::sparse_graph: size must be > 1");
     if (size <= 4) {
         return random_tree(size, rng);
     }
@@ -147,7 +147,7 @@ inline AdjacencyList sparse_graph(int size, std::uint32_t seed = 42) {
  */
 template <typename RNG = std::mt19937>
 AdjacencyList bipartite_graph(int size, RNG &rng) {
-    gene_gym::detail::require(size > 1, "graph::bipartite_graph: size must be > 1");
+    gacha::detail::require(size > 1, "graph::bipartite_graph: size must be > 1");
     AdjacencyList g = random_tree(size, rng);
     std::vector<int> left, right;
 
@@ -212,8 +212,8 @@ inline AdjacencyMatrix to_adjacency_matrix(const AdjacencyList &graph) {
  */
 template <typename RNG = std::mt19937>
 AdjacencyMatrix weighted_complete_graph(int size, int min_weight, int max_weight, RNG &rng) {
-    gene_gym::detail::require(size > 1, "graph::weighted_complete_graph: size must be > 1");
-    gene_gym::detail::require(min_weight <= max_weight,
+    gacha::detail::require(size > 1, "graph::weighted_complete_graph: size must be > 1");
+    gacha::detail::require(min_weight <= max_weight,
                               "graph::weighted_complete_graph: min_weight must be <= max_weight");
     AdjacencyMatrix dist(size, std::vector<int>(size, 0));
     std::uniform_int_distribution<int> w_dist(min_weight, max_weight);
@@ -234,4 +234,4 @@ inline AdjacencyMatrix weighted_complete_graph(int size, int min_weight = 10, in
 }
 
 } // namespace graph
-} // namespace gene_gym
+} // namespace gacha

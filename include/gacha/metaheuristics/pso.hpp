@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 struct PSOConfig {
     int num_particles = 40;
@@ -434,4 +434,4 @@ class HybridPSOSA {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

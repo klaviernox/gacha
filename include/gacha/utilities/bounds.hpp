@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 enum class BoundaryMode {
     Unconstrained,
@@ -113,4 +113,4 @@ inline void apply_bounds(std::span<double> position,
     apply_bounds(position, bounds, velocity != nullptr ? std::span<double>{*velocity} : std::span<double>{});
 }
 
-} // namespace gene_gym
+} // namespace gacha

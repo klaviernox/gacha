@@ -1,7 +1,7 @@
-#include "gene_gym/metaheuristics/pso.hpp"
-#include "gene_gym/metaheuristics/tabu.hpp"
-#include "gene_gym/utilities/graph_generator.hpp"
-#include "gene_gym/utilities/svg.hpp"
+#include "gacha/metaheuristics/pso.hpp"
+#include "gacha/metaheuristics/tabu.hpp"
+#include "gacha/utilities/graph_generator.hpp"
+#include "gacha/utilities/svg.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -13,7 +13,7 @@
 
 namespace {
 
-int evaluate_cut(const gene_gym::graph::AdjacencyList &adj, const std::vector<int> &partition) {
+int evaluate_cut(const gacha::graph::AdjacencyList &adj, const std::vector<int> &partition) {
     const int n = static_cast<int>(adj.size());
     bool has_zero = false;
     bool has_one = false;
@@ -69,12 +69,12 @@ int main(int argc, char **argv) {
         csv << "n,naive_cut,hybrid_cut,tabu_cut,naive_ms,hybrid_ms,tabu_ms\n";
     }
 
-    gene_gym::svg::SvgXYSeries pso_cut_pts{"Binary PSO", {}, "", true};
-    gene_gym::svg::SvgXYSeries hybrid_cut_pts{"Hybrid PSO+SA", {}, "", true};
-    gene_gym::svg::SvgXYSeries tabu_cut_pts{"Tabu Search", {}, "", true};
-    gene_gym::svg::SvgXYSeries pso_ms_pts{"Binary PSO", {}, "", true};
-    gene_gym::svg::SvgXYSeries hybrid_ms_pts{"Hybrid PSO+SA", {}, "", true};
-    gene_gym::svg::SvgXYSeries tabu_ms_pts{"Tabu Search", {}, "", true};
+    gacha::svg::SvgXYSeries pso_cut_pts{"Binary PSO", {}, "", true};
+    gacha::svg::SvgXYSeries hybrid_cut_pts{"Hybrid PSO+SA", {}, "", true};
+    gacha::svg::SvgXYSeries tabu_cut_pts{"Tabu Search", {}, "", true};
+    gacha::svg::SvgXYSeries pso_ms_pts{"Binary PSO", {}, "", true};
+    gacha::svg::SvgXYSeries hybrid_ms_pts{"Hybrid PSO+SA", {}, "", true};
+    gacha::svg::SvgXYSeries tabu_ms_pts{"Tabu Search", {}, "", true};
 
     std::mt19937 rng(seed);
 
@@ -84,22 +84,22 @@ int main(int argc, char **argv) {
     std::cout << std::string(72, '-') << "\n";
 
     for (int n = min_n; n <= max_n; ++n) {
-        auto graph = gene_gym::graph::sparse_graph(n, rng);
+        auto graph = gacha::graph::sparse_graph(n, rng);
         auto eval_cut = [&](const std::vector<int> &part) { return evaluate_cut(graph, part); };
 
-        gene_gym::PSOConfig pso_cfg;
+        gacha::PSOConfig pso_cfg;
         pso_cfg.num_particles = 40;
         pso_cfg.max_epochs = 400;
         pso_cfg.patience = 7;
         pso_cfg.seed = rng();
 
         auto t1 = std::chrono::steady_clock::now();
-        auto naive_res = gene_gym::ParticleSwarm::solve_discrete(
+        auto naive_res = gacha::ParticleSwarm::solve_discrete(
             n, 0, 1, eval_cut, std::greater<>{}, pso_cfg);
         auto t2 = std::chrono::steady_clock::now();
         const auto naive_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
 
-        gene_gym::HybridPSOSAConfig hybrid_cfg;
+        gacha::HybridPSOSAConfig hybrid_cfg;
         hybrid_cfg.pso = pso_cfg;
         hybrid_cfg.pso.seed = rng();
         hybrid_cfg.sa.initial_temp = 1000.0;
@@ -107,19 +107,19 @@ int main(int argc, char **argv) {
         hybrid_cfg.sa_trigger_patience = 4;
 
         auto t3 = std::chrono::steady_clock::now();
-        auto hybrid_res = gene_gym::HybridPSOSA::solve_discrete(
+        auto hybrid_res = gacha::HybridPSOSA::solve_discrete(
             n, 0, 1, eval_cut, std::greater<>{}, hybrid_cfg);
         auto t4 = std::chrono::steady_clock::now();
         const auto hybrid_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
 
-        gene_gym::TabuConfig tabu_cfg;
+        gacha::TabuConfig tabu_cfg;
         tabu_cfg.max_iterations = 150;
         tabu_cfg.patience = 30;
         tabu_cfg.tabu_tenure = std::max(3, n / 4);
         tabu_cfg.seed = rng();
 
         auto t5 = std::chrono::steady_clock::now();
-        auto tabu_res = gene_gym::TabuSearch::solve_discrete(
+        auto tabu_res = gacha::TabuSearch::solve_discrete(
             n, 0, 1, eval_cut, std::greater<>{}, tabu_cfg);
         auto t6 = std::chrono::steady_clock::now();
         const auto tabu_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
@@ -146,12 +146,12 @@ int main(int argc, char **argv) {
     }
 
     if (!svg_path.empty()) {
-        gene_gym::svg::SvgXYPanel left{"Cut Size vs Graph Size", "Graph Size (N)", "Cut Size",
+        gacha::svg::SvgXYPanel left{"Cut Size vs Graph Size", "Graph Size (N)", "Cut Size",
                                        {pso_cut_pts, hybrid_cut_pts, tabu_cut_pts}, false, true};
-        gene_gym::svg::SvgXYPanel right{"Runtime Scaling", "Graph Size (N)", "Runtime (ms)",
+        gacha::svg::SvgXYPanel right{"Runtime Scaling", "Graph Size (N)", "Runtime (ms)",
                                         {pso_ms_pts, hybrid_ms_pts, tabu_ms_pts}, false, true};
-        if (gene_gym::svg::save_svg(
-                svg_path, gene_gym::svg::render_dual_xy_chart(left, right, "Max-Cut Scaling Benchmark"))) {
+        if (gacha::svg::save_svg(
+                svg_path, gacha::svg::render_dual_xy_chart(left, right, "Max-Cut Scaling Benchmark"))) {
             std::cout << "Saved Max-Cut scaling SVG to " << svg_path << "\n";
         }
     }

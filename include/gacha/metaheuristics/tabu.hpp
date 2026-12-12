@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 template <typename State, typename MoveKey = std::uint64_t>
 struct TabuNeighbor {
@@ -301,4 +301,4 @@ class TabuSearch {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

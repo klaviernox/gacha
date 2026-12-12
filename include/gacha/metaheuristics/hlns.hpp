@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 struct LNSConfig {
     int max_iterations = 500;
@@ -309,4 +309,4 @@ class TraceGuidedHLNS {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

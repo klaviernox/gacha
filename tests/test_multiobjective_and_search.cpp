@@ -1,7 +1,7 @@
-#include "gene_gym/metaheuristics/nsga2.hpp"
-#include "gene_gym/search/moastar.hpp"
-#include "gene_gym/utilities/benchmarks.hpp"
-#include "gene_gym/utilities/pareto.hpp"
+#include "gacha/metaheuristics/nsga2.hpp"
+#include "gacha/search/moastar.hpp"
+#include "gacha/utilities/benchmarks.hpp"
+#include "gacha/utilities/pareto.hpp"
 #include "test_common.hpp"
 
 #include <algorithm>
@@ -14,17 +14,17 @@
 namespace {
 
 void test_nsga2() {
-    gene_gym::NSGA2Config cfg;
+    gacha::NSGA2Config cfg;
     cfg.population_size = 80;
     cfg.max_epochs = 220;
     cfg.record_history = true;
 
     const auto zdt1_res =
-        gene_gym::NSGA2::solve_continuous(10, 0.0, 1.0, gene_gym::benchmarks::zdt1, cfg);
-    GGYM_CHECK(zdt1_res.pareto_front.size() >= 30);
-    GGYM_CHECK(static_cast<int>(zdt1_res.history.size()) == cfg.max_epochs);
-    GGYM_CHECK(zdt1_res.pareto_front.front().objectives[0] < 0.05);
-    GGYM_CHECK(zdt1_res.pareto_front.back().objectives[0] > 0.90);
+        gacha::NSGA2::solve_continuous(10, 0.0, 1.0, gacha::benchmarks::zdt1, cfg);
+    GACHA_CHECK(zdt1_res.pareto_front.size() >= 30);
+    GACHA_CHECK(static_cast<int>(zdt1_res.history.size()) == cfg.max_epochs);
+    GACHA_CHECK(zdt1_res.pareto_front.front().objectives[0] < 0.05);
+    GACHA_CHECK(zdt1_res.pareto_front.back().objectives[0] > 0.90);
 
     double max_err = 0.0;
     for (std::size_t i = 0; i < zdt1_res.pareto_front.size(); ++i) {
@@ -33,34 +33,34 @@ void test_nsga2() {
             std::abs(a.objectives[1] - (1.0 - std::sqrt(std::max(0.0, a.objectives[0]))));
         max_err = std::max(max_err, err);
         for (std::size_t j = 0; j < zdt1_res.pareto_front.size(); ++j) {
-            GGYM_CHECK(!gene_gym::pareto::strictly_dominates(
+            GACHA_CHECK(!gacha::pareto::strictly_dominates(
                 zdt1_res.pareto_front[j].objectives, a.objectives));
         }
     }
-    GGYM_CHECK(max_err < 0.06);
+    GACHA_CHECK(max_err < 0.06);
 
     const auto zdt3_res =
-        gene_gym::NSGA2::solve_continuous(10, 0.0, 1.0, gene_gym::benchmarks::zdt3, cfg);
-    GGYM_CHECK(zdt3_res.pareto_front.size() >= 30);
-    GGYM_CHECK(zdt3_res.pareto_front.front().objectives[0] < 0.05);
-    GGYM_CHECK(zdt3_res.pareto_front.back().objectives[0] > 0.75);
+        gacha::NSGA2::solve_continuous(10, 0.0, 1.0, gacha::benchmarks::zdt3, cfg);
+    GACHA_CHECK(zdt3_res.pareto_front.size() >= 30);
+    GACHA_CHECK(zdt3_res.pareto_front.front().objectives[0] < 0.05);
+    GACHA_CHECK(zdt3_res.pareto_front.back().objectives[0] > 0.75);
 
     // Bi-objective discrete binary trade-off
-    gene_gym::NSGA2Config disc_cfg;
+    gacha::NSGA2Config disc_cfg;
     disc_cfg.population_size = 40;
     disc_cfg.max_epochs = 60;
-    auto nsga_disc = gene_gym::NSGA2::solve_discrete(
+    auto nsga_disc = gacha::NSGA2::solve_discrete(
         5,
         0,
         1,
-        [](const std::vector<int> &v) -> gene_gym::pareto::CostVector {
+        [](const std::vector<int> &v) -> gacha::pareto::CostVector {
             int ones = std::accumulate(v.begin(), v.end(), 0);
             return {static_cast<double>(ones), static_cast<double>(5 - ones)};
         },
         disc_cfg);
-    GGYM_CHECK(nsga_disc.pareto_front.size() >= 6);
-    GGYM_CHECK(nsga_disc.pareto_front.front().objectives[0] == 0.0);
-    GGYM_CHECK(nsga_disc.pareto_front.back().objectives[1] == 0.0);
+    GACHA_CHECK(nsga_disc.pareto_front.size() >= 6);
+    GACHA_CHECK(nsga_disc.pareto_front.front().objectives[0] == 0.0);
+    GACHA_CHECK(nsga_disc.pareto_front.back().objectives[1] == 0.0);
 
     // Bi-objective permutation
     const int n = 6;
@@ -74,14 +74,14 @@ void test_nsga2() {
         c1[tour_b[i]][tour_b[(i + 1) % n]] = 1;
         c1[tour_b[(i + 1) % n]][tour_b[i]] = 1;
     }
-    gene_gym::NSGA2Config pcfg;
+    gacha::NSGA2Config pcfg;
     pcfg.population_size = 60;
     pcfg.max_epochs = 120;
     pcfg.crossover_rate = 0.85;
     pcfg.mutation_rate = 0.3;
-    const auto p_res = gene_gym::NSGA2::solve_permutation(
+    const auto p_res = gacha::NSGA2::solve_permutation(
         n,
-        [&](const std::vector<int> &perm) -> gene_gym::pareto::CostVector {
+        [&](const std::vector<int> &perm) -> gacha::pareto::CostVector {
             int s0 = 0, s1 = 0;
             for (int i = 0; i < n; ++i) {
                 const int u = perm[i];
@@ -97,11 +97,11 @@ void test_nsga2() {
         if (sol.objectives[0] == 6.0) found_a = true;
         if (sol.objectives[1] == 6.0) found_b = true;
     }
-    GGYM_CHECK(found_a && found_b);
+    GACHA_CHECK(found_a && found_b);
 }
 
 void test_moastar_and_validation() {
-    gene_gym::GridMOAProblem blocked;
+    gacha::GridMOAProblem blocked;
     blocked.rows = 3;
     blocked.cols = 3;
     blocked.start = {0, 0};
@@ -111,10 +111,10 @@ void test_moastar_and_validation() {
         {true, false, true},
         {false, true, true},
     };
-    auto blocked_res = gene_gym::GridMOAStar::solve(blocked);
-    GGYM_CHECK(!blocked_res.solvable && blocked_res.solutions.empty());
+    auto blocked_res = gacha::GridMOAStar::solve(blocked);
+    GACHA_CHECK(!blocked_res.solvable && blocked_res.solutions.empty());
 
-    gene_gym::GridMOAProblem mo;
+    gacha::GridMOAProblem mo;
     mo.rows = 4;
     mo.cols = 4;
     mo.start = {0, 0};
@@ -129,35 +129,35 @@ void test_moastar_and_validation() {
     mo.cell_costs[2][1] = {1.0, 1.0};
     mo.keypoints = {{2, 2}};
 
-    auto mo_res = gene_gym::GridMOAStar::solve(mo);
-    GGYM_CHECK(mo_res.solvable && mo_res.completed);
-    GGYM_CHECK(mo_res.solutions.size() == 2);
-    GGYM_CHECK((mo_res.solutions[0].objectives == std::vector<double>{8.0, 1.0}));
-    GGYM_CHECK((mo_res.solutions[1].objectives == std::vector<double>{10.0, 0.0}));
+    auto mo_res = gacha::GridMOAStar::solve(mo);
+    GACHA_CHECK(mo_res.solvable && mo_res.completed);
+    GACHA_CHECK(mo_res.solutions.size() == 2);
+    GACHA_CHECK((mo_res.solutions[0].objectives == std::vector<double>{8.0, 1.0}));
+    GACHA_CHECK((mo_res.solutions[1].objectives == std::vector<double>{10.0, 0.0}));
 
     for (const auto &group : mo_res.solutions) {
-        GGYM_CHECK(!group.paths.empty());
+        GACHA_CHECK(!group.paths.empty());
         for (const auto &path : group.paths) {
-            GGYM_CHECK(path.front() == mo.start && path.back() == mo.goal);
+            GACHA_CHECK(path.front() == mo.start && path.back() == mo.goal);
             bool saw_key = false;
             std::vector<double> sum_cost(2, 0.0);
             for (std::size_t idx = 0; idx < path.size(); ++idx) {
                 const auto pt = path[idx];
-                GGYM_CHECK(mo.passable[pt.row][pt.col]);
+                GACHA_CHECK(mo.passable[pt.row][pt.col]);
                 if (pt == mo.keypoints[0]) saw_key = true;
                 sum_cost[0] += mo.cell_costs[pt.row][pt.col][0];
                 sum_cost[1] += mo.cell_costs[pt.row][pt.col][1];
                 if (idx > 0) {
                     const int dr = std::abs(pt.row - path[idx - 1].row);
                     const int dc = std::abs(pt.col - path[idx - 1].col);
-                    GGYM_CHECK(dr + dc == 1);
+                    GACHA_CHECK(dr + dc == 1);
                 }
             }
-            GGYM_CHECK(saw_key && sum_cost == group.objectives);
+            GACHA_CHECK(saw_key && sum_cost == group.objectives);
         }
     }
 
-    gene_gym::GridMOAProblem multi_kp;
+    gacha::GridMOAProblem multi_kp;
     multi_kp.rows = 5;
     multi_kp.cols = 5;
     multi_kp.start = {0, 0};
@@ -165,32 +165,32 @@ void test_moastar_and_validation() {
     multi_kp.passable.assign(5, std::vector<bool>(5, true));
     multi_kp.passable[2][2] = false;
     multi_kp.keypoints = {{0, 4}, {4, 0}, {1, 3}, {3, 1}};
-    auto kp_res = gene_gym::GridMOAStar::solve(multi_kp, {1, 0});
-    GGYM_CHECK(kp_res.solvable && kp_res.solutions.size() == 1);
+    auto kp_res = gacha::GridMOAStar::solve(multi_kp, {1, 0});
+    GACHA_CHECK(kp_res.solvable && kp_res.solutions.size() == 1);
     const auto &kp_path = kp_res.solutions[0].paths[0];
     for (const auto &kp : multi_kp.keypoints) {
-        GGYM_CHECK(std::find(kp_path.begin(), kp_path.end(), kp) != kp_path.end());
+        GACHA_CHECK(std::find(kp_path.begin(), kp_path.end(), kp) != kp_path.end());
     }
 
     // Validation
-    gene_gym::NSGA2Config bad_nsga;
+    gacha::NSGA2Config bad_nsga;
     bad_nsga.population_size = 2;
     auto dummy_mo = [](const std::vector<double> &) { return std::vector<double>{0.0, 0.0}; };
-    GGYM_EXPECT_INVALID(gene_gym::NSGA2::solve_continuous(2, 0.0, 1.0, dummy_mo, bad_nsga));
+    GACHA_EXPECT_INVALID(gacha::NSGA2::solve_continuous(2, 0.0, 1.0, dummy_mo, bad_nsga));
 
-    gene_gym::GridMOAProblem bad_grid;
+    gacha::GridMOAProblem bad_grid;
     bad_grid.rows = 0;
     bad_grid.cols = 3;
-    GGYM_EXPECT_INVALID((void)gene_gym::GridMOAStar::solve(bad_grid));
+    GACHA_EXPECT_INVALID((void)gacha::GridMOAStar::solve(bad_grid));
 
-    gene_gym::GridMOAProblem bad_costs;
+    gacha::GridMOAProblem bad_costs;
     bad_costs.rows = 2;
     bad_costs.cols = 2;
     bad_costs.start = {0, 0};
     bad_costs.goal = {1, 1};
     bad_costs.passable.assign(2, std::vector<bool>(2, true));
     bad_costs.cell_costs.assign(2, std::vector<std::vector<double>>(2, {-1.0}));
-    GGYM_EXPECT_INVALID((void)gene_gym::GridMOAStar::solve(bad_costs));
+    GACHA_EXPECT_INVALID((void)gacha::GridMOAStar::solve(bad_costs));
 }
 
 } // namespace

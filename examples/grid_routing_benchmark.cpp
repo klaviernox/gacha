@@ -1,7 +1,7 @@
-#include "gene_gym/metaheuristics/ga.hpp"
-#include "gene_gym/metaheuristics/hlns.hpp"
-#include "gene_gym/search/moastar.hpp"
-#include "gene_gym/utilities/svg.hpp"
+#include "gacha/metaheuristics/ga.hpp"
+#include "gacha/metaheuristics/hlns.hpp"
+#include "gacha/search/moastar.hpp"
+#include "gacha/utilities/svg.hpp"
 
 #include <chrono>
 #include <iomanip>
@@ -13,12 +13,12 @@
 namespace {
 
 int bfs_distance(const std::vector<std::vector<bool>> &passable,
-                 gene_gym::GridCoord src,
-                 gene_gym::GridCoord dst) {
+                 gacha::GridCoord src,
+                 gacha::GridCoord dst) {
     const int rows = static_cast<int>(passable.size());
     const int cols = static_cast<int>(passable[0].size());
     std::vector<std::vector<int>> dist(rows, std::vector<int>(cols, -1));
-    std::queue<gene_gym::GridCoord> q;
+    std::queue<gacha::GridCoord> q;
     dist[src.row][src.col] = 0;
     q.push(src);
 
@@ -76,14 +76,14 @@ int main(int argc, char **argv) {
         }
     }
 
-    const gene_gym::GridCoord start{0, 0};
-    const gene_gym::GridCoord goal{10, 10};
-    const std::vector<gene_gym::GridCoord> keypoints = {
+    const gacha::GridCoord start{0, 0};
+    const gacha::GridCoord goal{10, 10};
+    const std::vector<gacha::GridCoord> keypoints = {
         {0, 8}, {4, 1}, {2, 6}, {6, 2}, {8, 8}, {10, 1},
     };
 
     // --- Part 1: Single-objective shortest waypoint tour (Exact MOA* vs Perm-GA vs HLNS) ---
-    gene_gym::GridMOAProblem single_prob;
+    gacha::GridMOAProblem single_prob;
     single_prob.rows = rows;
     single_prob.cols = cols;
     single_prob.start = start;
@@ -91,16 +91,16 @@ int main(int argc, char **argv) {
     single_prob.passable = passable;
     single_prob.keypoints = keypoints;
 
-    gene_gym::GridMOAConfig single_cfg;
+    gacha::GridMOAConfig single_cfg;
     single_cfg.max_paths_per_group = 1;
 
     const auto t0 = std::chrono::steady_clock::now();
-    const auto exact_res = gene_gym::GridMOAStar::solve(single_prob, single_cfg);
+    const auto exact_res = gacha::GridMOAStar::solve(single_prob, single_cfg);
     const auto t1 = std::chrono::steady_clock::now();
 
     // Build pairwise BFS step matrix: start (0), keypoints (1..K), goal (K+1)
     const int k = static_cast<int>(keypoints.size());
-    std::vector<gene_gym::GridCoord> stops;
+    std::vector<gacha::GridCoord> stops;
     stops.push_back(start);
     stops.insert(stops.end(), keypoints.begin(), keypoints.end());
     stops.push_back(goal);
@@ -123,25 +123,25 @@ int main(int argc, char **argv) {
         return cost;
     };
 
-    gene_gym::GAConfig ga_cfg;
+    gacha::GAConfig ga_cfg;
     ga_cfg.population_size = 50;
     ga_cfg.max_epochs = 200;
     ga_cfg.patience = 30;
     ga_cfg.seed = 42;
 
     const auto t2 = std::chrono::steady_clock::now();
-    const auto ga_res = gene_gym::GeneticAlgorithm::solve_permutation<int>(
+    const auto ga_res = gacha::GeneticAlgorithm::solve_permutation<int>(
         k, eval_order, [](int a, int b) { return a < b; }, ga_cfg);
     const auto t3 = std::chrono::steady_clock::now();
 
-    gene_gym::HLNSConfig hlns_cfg;
+    gacha::HLNSConfig hlns_cfg;
     hlns_cfg.population_size = 50;
     hlns_cfg.max_epochs = 200;
     hlns_cfg.patience = 30;
     hlns_cfg.seed = 42;
 
     const auto t4 = std::chrono::steady_clock::now();
-    const auto hlns_res = gene_gym::TraceGuidedHLNS::solve_permutation<int>(
+    const auto hlns_res = gacha::TraceGuidedHLNS::solve_permutation<int>(
         k, eval_order, [](int a, int b) { return a < b; }, hlns_cfg);
     const auto t5 = std::chrono::steady_clock::now();
 
@@ -165,7 +165,7 @@ int main(int argc, char **argv) {
               << "Permutation GA + trace-guided LNS\n\n";
 
     // --- Part 2: Multi-Objective Grid Routing (Length, Hazard Cells, Intersections) ---
-    gene_gym::GridMOAProblem mo_prob = single_prob;
+    gacha::GridMOAProblem mo_prob = single_prob;
     mo_prob.cell_costs.assign(rows, std::vector<std::vector<double>>(cols));
     constexpr int kDirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
     for (int r = 0; r < rows; ++r) {
@@ -188,7 +188,7 @@ int main(int argc, char **argv) {
     }
 
     const auto m0 = std::chrono::steady_clock::now();
-    const auto mo_res = gene_gym::GridMOAStar::solve(mo_prob, single_cfg);
+    const auto mo_res = gacha::GridMOAStar::solve(mo_prob, single_cfg);
     const auto m1 = std::chrono::steady_clock::now();
 
     std::cout << "=== Part 2: Multi-Objective Pareto Front (Length, Hazards, Junctions) ===\n";
@@ -238,13 +238,13 @@ int main(int argc, char **argv) {
             add_unique(mo_res.solutions.size() / 2);
         }
 
-        std::vector<gene_gym::svg::SvgGridPath> svg_paths;
+        std::vector<gacha::svg::SvgGridPath> svg_paths;
         for (std::size_t idx : pick_indices) {
             const auto &sol = mo_res.solutions[idx];
             if (sol.paths.empty()) {
                 continue;
             }
-            gene_gym::svg::SvgGridPath gp;
+            gacha::svg::SvgGridPath gp;
             gp.label = "len=" + std::to_string(static_cast<int>(sol.objectives[0])) +
                        ", haz=" + std::to_string(static_cast<int>(sol.objectives[1])) +
                        ", junc=" + std::to_string(static_cast<int>(sol.objectives[2]));
@@ -254,7 +254,7 @@ int main(int argc, char **argv) {
             svg_paths.push_back(std::move(gp));
         }
 
-        const std::string content = gene_gym::svg::render_grid_paths(
+        const std::string content = gacha::svg::render_grid_paths(
             rows,
             cols,
             passable,
@@ -264,7 +264,7 @@ int main(int argc, char **argv) {
             svg_paths,
             hazards,
             "GridMOAStar Pareto Paths (11x11 Maze, 6 Keypoints)");
-        if (gene_gym::svg::save_svg(svg_path, content)) {
+        if (gacha::svg::save_svg(svg_path, content)) {
             std::cout << "Saved grid routing SVG to " << svg_path << "\n";
         }
     }

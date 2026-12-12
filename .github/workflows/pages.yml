@@ -45,8 +45,8 @@ jobs:
           test -f build-wasm/dist/style.css
           test -f build-wasm/dist/app.js
           test -f build-wasm/dist/worker.js
-          test -f build-wasm/dist/gene_gym.js
-          test -f build-wasm/dist/gene_gym.wasm
+          test -f build-wasm/dist/gacha.js
+          test -f build-wasm/dist/gacha.wasm
 
       - name: Setup GitHub Pages
         if: github.event_name != 'pull_request'

@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 struct ACOConfig {
     int ant_count = 40;
@@ -250,4 +250,4 @@ class AntColony {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

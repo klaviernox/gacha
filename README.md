@@ -1,6 +1,6 @@
-# gene-gym
+# Gacha
 
-A zero-dependency, header-only C++23 library of classic metaheuristic, heuristic, and exact graph search algorithms.
+**Global, Adaptive & Combinatorial Heuristic Algorithms** — A zero-dependency, header-only C++23 library of classic metaheuristic, heuristic, and exact graph search algorithms.
 
 ## Highlights
 
@@ -11,7 +11,7 @@ A zero-dependency, header-only C++23 library of classic metaheuristic, heuristic
 
 - **WebAssembly Interactive Playground**: Zero-dependency browser lab under `web/` (`GridMOAStar` editor, TSP arena, 2D continuous contour swarm replay, `NSGA2` front animation, Min-Ball, Web Worker progress, and direct `.svg` export) auto-deployed via GitHub Pages
 
-See the interactive [WebAssembly Playground](https://phlzy.github.io/gene-gym/), [docs/algorithms.md](docs/algorithms.md) for the full module reference, and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries and SVG export.
+See the interactive [WebAssembly Playground](https://phlzy.github.io/gacha/), [docs/algorithms.md](docs/algorithms.md) for the full module reference, and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries and SVG export.
 
 ## Visual Showcase
 
@@ -35,7 +35,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Include everything with `<gene_gym/gene_gym.hpp>` or include headers individually from `utilities/`, `metaheuristics/`, and `search/`.
+Include everything with `<gacha/gacha.hpp>` or include headers individually from `utilities/`, `metaheuristics/`, and `search/`.
 
 ### Building the WASM Playground Locally (Optional)
 
@@ -49,20 +49,20 @@ python -m http.server 8080 --directory build-wasm/dist
 
 ## CMake Integration
 
-Links cleanly via `gene_gym::gene_gym` (`FetchContent` automatically disables examples, tests, and install rules when used as a subproject):
+Links cleanly via `gacha::gacha` (`FetchContent` automatically disables examples, tests, and install rules when used as a subproject):
 
 ```cmake
 include(FetchContent)
 FetchContent_Declare(
-  gene_gym
-  GIT_REPOSITORY https://github.com/phlzy/gene-gym.git
+  gacha
+  GIT_REPOSITORY https://github.com/phlzy/gacha.git
   GIT_TAG master
 )
-FetchContent_MakeAvailable(gene_gym)
-target_link_libraries(my_app PRIVATE gene_gym::gene_gym)
+FetchContent_MakeAvailable(gacha)
+target_link_libraries(my_app PRIVATE gacha::gacha)
 ```
 
-Or install locally for `find_package(gene_gym CONFIG REQUIRED)`:
+Or install locally for `find_package(gacha CONFIG REQUIRED)`:
 
 ```bash
 cmake --install build --prefix /path/to/install
@@ -71,8 +71,8 @@ cmake --install build --prefix /path/to/install
 ## Layout
 
 ```text
-gene-gym/
-├── include/gene_gym/   # Header-only library (utilities/, metaheuristics/, search/, gene_gym.hpp)
+gacha/
+├── include/gacha/      # Header-only library (utilities/, metaheuristics/, search/, gacha.hpp)
 ├── web/                # WebAssembly interactive playground (Embind C++ bindings + Web Worker UI)
 ├── examples/           # Benchmark & comparison demos
 ├── tests/              # Modular unit tests & header self-containment checks

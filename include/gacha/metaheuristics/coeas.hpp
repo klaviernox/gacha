@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 struct COEASConfig {
     int population_size = 60;
@@ -557,4 +557,4 @@ class COEAS {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

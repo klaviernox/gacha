@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym::detail {
+namespace gacha::detail {
 
 /**
  * @brief Generates a random integer vector with entries in [min_val, max_val].
@@ -250,4 +250,4 @@ inline std::vector<int> random_discrete(int dimension, int min_val, int max_val,
     return child;
 }
 
-} // namespace gene_gym::detail
+} // namespace gacha::detail

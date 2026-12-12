@@ -1,4 +1,4 @@
-#include "gene_gym/metaheuristics/sa.hpp"
+#include "gacha/metaheuristics/sa.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -52,13 +52,13 @@ int main() {
         return total_v;
     };
 
-    gene_gym::SAConfig cfg;
+    gacha::SAConfig cfg;
     cfg.initial_temp = 2000.0;
     cfg.min_temp = 1e-4;
     cfg.seed = 42;
 
-    auto res = gene_gym::SimulatedAnnealing::solve_discrete(
-        num_items, 0, 1, evaluate, std::greater<>{}, cfg, gene_gym::cooling::exponential(0.999));
+    auto res = gacha::SimulatedAnnealing::solve_discrete(
+        num_items, 0, 1, evaluate, std::greater<>{}, cfg, gacha::cooling::exponential(0.999));
 
     int used_weight = 0;
     for (int i = 0; i < num_items; ++i) {

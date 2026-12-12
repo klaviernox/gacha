@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 enum class DEStrategy {
     Rand1Bin, // DE/rand/1/bin (robust multimodal exploration)
@@ -168,4 +168,4 @@ class DifferentialEvolution {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

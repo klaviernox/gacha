@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym {
+namespace gacha {
 
 struct SAConfig {
     double initial_temp = 3000.0;
@@ -304,4 +304,4 @@ class SimulatedAnnealing {
     }
 };
 
-} // namespace gene_gym
+} // namespace gacha

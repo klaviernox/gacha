@@ -9,7 +9,7 @@
 #include <span>
 #include <vector>
 
-namespace gene_gym::benchmarks {
+namespace gacha::benchmarks {
 
 /**
  * @brief Sphere function: f(x) = sum(x_i^2), global min 0 at x = 0. Domain: [-5.12, 5.12].
@@ -90,4 +90,4 @@ namespace gene_gym::benchmarks {
     return {f1, f2};
 }
 
-} // namespace gene_gym::benchmarks
+} // namespace gacha::benchmarks

@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym::concepts {
+namespace gacha::concepts {
 
 /**
  * @brief Callable initializing a genome from a pseudo-random generator.
@@ -105,4 +105,4 @@ struct GreaterComparator {
     }
 };
 
-} // namespace gene_gym::concepts
+} // namespace gacha::concepts

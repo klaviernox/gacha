@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace gene_gym::svg {
+namespace gacha::svg {
 
 struct SvgSeries {
     std::string label;
@@ -146,7 +146,7 @@ inline void draw_xy_panel(std::ostringstream &out,
                           double origin_y,
                           double panel_w,
                           double panel_h) {
-    gene_gym::detail::require(!panel.series.empty(), "svg::draw_xy_panel: series cannot be empty");
+    gacha::detail::require(!panel.series.empty(), "svg::draw_xy_panel: series cannot be empty");
     bool has_points = false;
     double x_min = std::numeric_limits<double>::max();
     double x_max = std::numeric_limits<double>::lowest();
@@ -163,7 +163,7 @@ inline void draw_xy_panel(std::ostringstream &out,
             }
         }
     }
-    gene_gym::detail::require(has_points, "svg::draw_xy_panel: panel has no data points");
+    gacha::detail::require(has_points, "svg::draw_xy_panel: panel has no data points");
 
     const double log_floor = (min_pos < std::numeric_limits<double>::max())
                                  ? std::max(1e-16, min_pos * 0.2)
@@ -304,8 +304,8 @@ inline bool save_svg(const std::string &file_path, const std::string &svg_conten
  */
 inline std::string render_convergence(const std::vector<SvgSeries> &series,
                                       const SvgPlotOptions &opts = {}) {
-    gene_gym::detail::require(!series.empty(), "svg::render_convergence: series cannot be empty");
-    gene_gym::detail::require(opts.width >= 300 && opts.height >= 200,
+    gacha::detail::require(!series.empty(), "svg::render_convergence: series cannot be empty");
+    gacha::detail::require(opts.width >= 300 && opts.height >= 200,
                               "svg::render_convergence: invalid canvas dimensions");
 
     std::size_t max_len = 0;
@@ -318,7 +318,7 @@ inline std::string render_convergence(const std::vector<SvgSeries> &series,
             }
         }
     }
-    gene_gym::detail::require(max_len > 0, "svg::render_convergence: all series are empty");
+    gacha::detail::require(max_len > 0, "svg::render_convergence: all series are empty");
     const double log_floor = (min_pos < std::numeric_limits<double>::max())
                                  ? std::max(1e-16, min_pos * 0.2)
                                  : 1e-12;
@@ -472,9 +472,9 @@ inline std::string render_pareto_front(const std::vector<SvgPoint2D> &points,
                                        const SvgPlotOptions &opts = {},
                                        const std::string &points_label = "Approximated Front",
                                        const std::string &ref_label = "Analytical PF*") {
-    gene_gym::detail::require(!points.empty(),
+    gacha::detail::require(!points.empty(),
                               "svg::render_pareto_front: points cannot be empty");
-    gene_gym::detail::require(opts.width >= 300 && opts.height >= 200,
+    gacha::detail::require(opts.width >= 300 && opts.height >= 200,
                               "svg::render_pareto_front: invalid canvas dimensions");
 
     double x_min = std::numeric_limits<double>::max();
@@ -611,7 +611,7 @@ inline std::string render_grid_paths(int rows,
                                      const std::vector<SvgGridPath> &paths,
                                      const std::vector<std::vector<bool>> &hazards = {},
                                      const std::string &title = "Multi-Objective Grid Routing") {
-    gene_gym::detail::require(rows > 0 && cols > 0 && static_cast<int>(passable.size()) == rows,
+    gacha::detail::require(rows > 0 && cols > 0 && static_cast<int>(passable.size()) == rows,
                               "svg::render_grid_paths: invalid grid dimensions");
 
     const double cell = 36.0;
@@ -749,7 +749,7 @@ inline std::string render_tsp_tour(const std::vector<SvgPoint2D> &cities,
                                    const std::string &title = "TSP Best Tour",
                                    int width = 560,
                                    int height = 440) {
-    gene_gym::detail::require(!cities.empty() && cities.size() == tour.size(),
+    gacha::detail::require(!cities.empty() && cities.size() == tour.size(),
                               "svg::render_tsp_tour: cities and tour sizes must match and be > 0");
 
     double x_min = cities[0].x, x_max = cities[0].x;
@@ -812,7 +812,7 @@ inline std::string render_enclosing_ball(const std::vector<SvgPoint2D> &points,
                                          const std::string &title = "Minimum Enclosing Ball",
                                          int width = 520,
                                          int height = 460) {
-    gene_gym::detail::require(!points.empty() && radius >= 0.0,
+    gacha::detail::require(!points.empty() && radius >= 0.0,
                               "svg::render_enclosing_ball: invalid points or negative radius");
 
     double x_min = center.x - radius;
@@ -875,7 +875,7 @@ inline std::string render_enclosing_ball(const std::vector<SvgPoint2D> &points,
  * @brief Renders a single XY line/scatter chart (ideal for scaling curves across problem sizes).
  */
 inline std::string render_xy_chart(const SvgXYPanel &panel, int width = 760, int height = 420) {
-    gene_gym::detail::require(width >= 300 && height >= 200,
+    gacha::detail::require(width >= 300 && height >= 200,
                               "svg::render_xy_chart: invalid canvas dimensions");
     std::ostringstream out;
     detail::write_header(out, width, height);
@@ -892,7 +892,7 @@ inline std::string render_dual_xy_chart(const SvgXYPanel &left,
                                         const std::string &title = "",
                                         int width = 1120,
                                         int height = 440) {
-    gene_gym::detail::require(width >= 600 && height >= 240,
+    gacha::detail::require(width >= 600 && height >= 240,
                               "svg::render_dual_xy_chart: invalid canvas dimensions");
     std::ostringstream out;
     detail::write_header(out, width, height);
@@ -911,4 +911,4 @@ inline std::string render_dual_xy_chart(const SvgXYPanel &left,
     return out.str();
 }
 
-} // namespace gene_gym::svg
+} // namespace gacha::svg

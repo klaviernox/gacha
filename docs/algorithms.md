@@ -1,6 +1,6 @@
 # Algorithms & Utilities
 
-All headers live under `include/gene_gym/` and require only the C++23 standard library (`cxx_std_23`). Include `<gene_gym/gene_gym.hpp>` for everything, or include individual headers below.
+All headers live under `include/gacha/` and require only the C++23 standard library (`cxx_std_23`). Include `<gacha/gacha.hpp>` for everything, or include individual headers below.
 
 ## Unified API Contract
 
@@ -10,16 +10,16 @@ All headers live under `include/gene_gym/` and require only the C++23 standard l
   - Integer vectors: `solve_discrete(dimension, min_val, max_val, eval, [is_better,] config)`
   - Permutations: `solve_permutation(n, eval, [is_better,] config)`
 - **Default minimization**: `is_better` is optional on all discrete/permutation convenience wrappers (`std::less<>` by default; pass `std::greater<>{}` to maximize).
-- **Single-objective result type** ([utilities/result.hpp](file:///c:/Users/LZY/workspace/gene-gym/include/gene_gym/utilities/result.hpp)): every single-objective solver returns `OptimizationResult<Solution, Score>` with uniform fields: `best_score`, `best_solution`, `converged_step`, `total_steps`, and `history`.
-- **Domain-agnostic metaheuristics**: every algorithm in `include/gene_gym/metaheuristics/` is decoupled from problem-specific schemas (graph adjacency matrices, TSP layouts, etc.) and validates preconditions at entry with `std::invalid_argument` even in Release builds.
+- **Single-objective result type** ([utilities/result.hpp](../include/gacha/utilities/result.hpp)): every single-objective solver returns `OptimizationResult<Solution, Score>` with uniform fields: `best_score`, `best_solution`, `converged_step`, `total_steps`, and `history`.
+- **Domain-agnostic metaheuristics**: every algorithm in `include/gacha/metaheuristics/` is decoupled from problem-specific schemas (graph adjacency matrices, TSP layouts, etc.) and validates preconditions at entry with `std::invalid_argument` even in Release builds.
 
-## Exact Graph Search (`include/gene_gym/search/`)
+## Exact Graph Search (`include/gacha/search/`)
 
 | Header | Main API | Notes |
 |---|---|---|
 | `search/moastar.hpp` | `GridMOAStar::solve` | NAMOA\*-style Multi-Objective A\* on 4-neighbor obstacle grids with optional mandatory keypoints, Tarjan dead-end trimming, corridor contraction, backward Dijkstra + Kruskal MST admissible heuristic, and Pareto dominance pruning |
 
-## Metaheuristics (`include/gene_gym/metaheuristics/`)
+## Metaheuristics (`include/gacha/metaheuristics/`)
 
 | Header | Main API | Problem Domains & Notes |
 |---|---|---|
@@ -34,7 +34,7 @@ All headers live under `include/gene_gym/` and require only the C++23 standard l
 | `metaheuristics/tabu.hpp` | `TabuSearch::solve`, `solve_discrete`, `solve_permutation` | Generic & out-of-the-box Tabu Search (`tabu_tenure`) with aspiration criterion |
 | `metaheuristics/aco.hpp` | `AntColony::solve_permutation`, `AntColony::heuristic_from_costs` | Domain-agnostic Rank-Based Ant System for arbitrary permutation optimization (optional edge heuristic matrix) |
 
-## Utilities (`include/gene_gym/utilities/`)
+## Utilities (`include/gacha/utilities/`)
 
 | Header | Main API | Notes |
 |---|---|---|

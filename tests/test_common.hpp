@@ -4,7 +4,7 @@
 #include <iostream>
 #include <stdexcept>
 
-#define GGYM_CHECK(cond)                                                                           \
+#define GACHA_CHECK(cond)                                                                           \
     do {                                                                                           \
         if (!(cond)) {                                                                             \
             std::cerr << "Test failed: " #cond " at " << __FILE__ << ":" << __LINE__ << "\n";      \
@@ -12,7 +12,7 @@
         }                                                                                          \
     } while (0)
 
-#define GGYM_EXPECT_INVALID(expr)                                                                  \
+#define GACHA_EXPECT_INVALID(expr)                                                                  \
     do {                                                                                           \
         bool threw = false;                                                                        \
         try {                                                                                      \
@@ -20,5 +20,5 @@
         } catch (const std::invalid_argument &) {                                                  \
             threw = true;                                                                          \
         }                                                                                          \
-        GGYM_CHECK(threw);                                                                         \
+        GACHA_CHECK(threw);                                                                         \
     } while (0)
