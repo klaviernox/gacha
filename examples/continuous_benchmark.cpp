@@ -4,6 +4,7 @@
 #include "gene_gym/metaheuristics/sa.hpp"
 #include "gene_gym/metaheuristics/woa.hpp"
 #include "gene_gym/utilities/benchmarks.hpp"
+#include "gene_gym/utilities/svg.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -29,6 +30,7 @@ int main(int argc, char **argv) {
     int max_epochs = 400;
     std::uint32_t seed = 42;
     std::string csv_path;
+    std::string svg_path;
     std::string csv_func = "rastrigin";
 
     for (int i = 1; i < argc; ++i) {
@@ -41,6 +43,8 @@ int main(int argc, char **argv) {
             seed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (arg == "--csv" && i + 1 < argc) {
             csv_path = argv[++i];
+        } else if (arg == "--svg" && i + 1 < argc) {
+            svg_path = argv[++i];
         } else if (arg == "--func" && i + 1 < argc) {
             csv_func = argv[++i];
         }
@@ -68,7 +72,7 @@ int main(int argc, char **argv) {
     std::vector<double> ga_hist;
 
     for (const auto &spec : suite) {
-        const bool capture = (!csv_path.empty() && spec.name == csv_func);
+        const bool capture = ((!csv_path.empty() || !svg_path.empty()) && spec.name == csv_func);
         const auto clamp_bounds = gene_gym::ContinuousBounds::clamp(spec.low, spec.high);
         const auto reflect_bounds = gene_gym::ContinuousBounds::reflect(spec.low, spec.high);
 
@@ -157,6 +161,25 @@ int main(int argc, char **argv) {
             csv << "\n";
         }
         std::cout << "Saved convergence history for '" << csv_func << "' to " << csv_path << "\n";
+    }
+
+    if (!svg_path.empty() && !pso_hist.empty()) {
+        std::vector<gene_gym::svg::SvgSeries> series = {
+            {"PSO (clamp)", pso_hist, ""},
+            {"WOA (reflect)", woa_hist, ""},
+            {"DE/rand/1", der_hist, ""},
+            {"DE/best/1", deb_hist, ""},
+            {"GA (SBX)", ga_hist, ""},
+        };
+        gene_gym::svg::SvgPlotOptions opts;
+        opts.title = "10D " + csv_func + " Convergence Comparison (" +
+                     std::to_string(max_epochs) + " Epochs)";
+        opts.x_label = "Epoch";
+        opts.y_label = "Best Objective";
+        opts.log_y = true;
+        if (gene_gym::svg::save_svg(svg_path, gene_gym::svg::render_convergence(series, opts))) {
+            std::cout << "Saved SVG convergence chart to " << svg_path << "\n";
+        }
     }
 
     return 0;

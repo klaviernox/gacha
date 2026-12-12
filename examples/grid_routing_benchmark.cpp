@@ -1,6 +1,7 @@
 #include "gene_gym/metaheuristics/ga.hpp"
 #include "gene_gym/metaheuristics/hlns.hpp"
 #include "gene_gym/search/moastar.hpp"
+#include "gene_gym/utilities/svg.hpp"
 
 #include <chrono>
 #include <iomanip>
@@ -43,7 +44,14 @@ int bfs_distance(const std::vector<std::vector<bool>> &passable,
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+    std::string svg_path;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--svg" && i + 1 < argc) {
+            svg_path = argv[++i];
+        }
+    }
     // 11x11 obstacle grid ('#' = obstacle, '.' = free, 'H' = hazard cell)
     const std::vector<std::string> layout = {
         "....#......",
@@ -193,6 +201,72 @@ int main() {
                   << ", hazards=" << static_cast<int>(sol.objectives[1])
                   << ", junctions=" << static_cast<int>(sol.objectives[2])
                   << " (sample path steps=" << sol.paths[0].size() << ")\n";
+    }
+
+    if (!svg_path.empty() && !mo_res.solutions.empty()) {
+        std::vector<std::vector<bool>> hazards(rows, std::vector<bool>(cols, false));
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                hazards[r][c] = (layout[r][c] == 'H');
+            }
+        }
+        std::vector<std::pair<int, int>> kps;
+        for (const auto &kp : keypoints) {
+            kps.emplace_back(kp.row, kp.col);
+        }
+
+        // Showcase up to 4 representative Pareto trade-off paths (shortest, safest, balanced, fewest junctions)
+        std::vector<std::size_t> pick_indices;
+        auto add_unique = [&](std::size_t idx) {
+            if (std::find(pick_indices.begin(), pick_indices.end(), idx) == pick_indices.end()) {
+                pick_indices.push_back(idx);
+            }
+        };
+        add_unique(0); // Shortest length
+        std::size_t safest = 0, min_junc = 0;
+        for (std::size_t i = 0; i < mo_res.solutions.size(); ++i) {
+            if (mo_res.solutions[i].objectives[1] < mo_res.solutions[safest].objectives[1]) {
+                safest = i;
+            }
+            if (mo_res.solutions[i].objectives[2] < mo_res.solutions[min_junc].objectives[2]) {
+                min_junc = i;
+            }
+        }
+        add_unique(safest);
+        add_unique(min_junc);
+        if (mo_res.solutions.size() > 2) {
+            add_unique(mo_res.solutions.size() / 2);
+        }
+
+        std::vector<gene_gym::svg::SvgGridPath> svg_paths;
+        for (std::size_t idx : pick_indices) {
+            const auto &sol = mo_res.solutions[idx];
+            if (sol.paths.empty()) {
+                continue;
+            }
+            gene_gym::svg::SvgGridPath gp;
+            gp.label = "len=" + std::to_string(static_cast<int>(sol.objectives[0])) +
+                       ", haz=" + std::to_string(static_cast<int>(sol.objectives[1])) +
+                       ", junc=" + std::to_string(static_cast<int>(sol.objectives[2]));
+            for (const auto &pt : sol.paths[0]) {
+                gp.cells.emplace_back(pt.row, pt.col);
+            }
+            svg_paths.push_back(std::move(gp));
+        }
+
+        const std::string content = gene_gym::svg::render_grid_paths(
+            rows,
+            cols,
+            passable,
+            {start.row, start.col},
+            {goal.row, goal.col},
+            kps,
+            svg_paths,
+            hazards,
+            "GridMOAStar Pareto Paths (11x11 Maze, 6 Keypoints)");
+        if (gene_gym::svg::save_svg(svg_path, content)) {
+            std::cout << "Saved grid routing SVG to " << svg_path << "\n";
+        }
     }
 
     return 0;

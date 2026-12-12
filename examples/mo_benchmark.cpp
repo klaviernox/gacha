@@ -1,6 +1,7 @@
 #include "gene_gym/metaheuristics/nsga2.hpp"
 #include "gene_gym/utilities/benchmarks.hpp"
 #include "gene_gym/utilities/graph_generator.hpp"
+#include "gene_gym/utilities/svg.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -17,6 +18,8 @@ int main(int argc, char **argv) {
     int max_epochs = 250;
     std::uint32_t seed = 42;
     std::string csv_path;
+    std::string svg_path;
+    std::string svg_problem = "zdt3";
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -28,6 +31,10 @@ int main(int argc, char **argv) {
             seed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (arg == "--csv" && i + 1 < argc) {
             csv_path = argv[++i];
+        } else if (arg == "--svg" && i + 1 < argc) {
+            svg_path = argv[++i];
+        } else if (arg == "--svg-problem" && i + 1 < argc) {
+            svg_problem = argv[++i];
         }
     }
 
@@ -97,6 +104,47 @@ int main(int argc, char **argv) {
             csv << "ZDT3," << sol.objectives[0] << "," << sol.objectives[1] << "\n";
         }
         std::cout << "Saved Pareto front samples to " << csv_path << "\n";
+    }
+
+    if (!svg_path.empty()) {
+        std::vector<gene_gym::svg::SvgPoint2D> pts;
+        std::vector<gene_gym::svg::SvgPoint2D> ref;
+        const bool is_zdt1 = (svg_problem == "zdt1");
+        const auto &src = is_zdt1 ? zdt1_res.pareto_front : zdt3_res.pareto_front;
+        for (const auto &sol : src) {
+            pts.push_back({sol.objectives[0], sol.objectives[1]});
+        }
+        for (int k = 0; k <= 300; ++k) {
+            const double f1 = static_cast<double>(k) / 300.0;
+            const double f2 = is_zdt1 ? (1.0 - std::sqrt(f1))
+                                      : (1.0 - std::sqrt(f1) - f1 * std::sin(kTenPi * f1));
+            if (is_zdt1 || f1 <= 0.852) {
+                ref.push_back({f1, f2});
+            }
+        }
+        // Keep only non-dominated reference samples for ZDT3
+        if (!is_zdt1) {
+            std::vector<gene_gym::pareto::CostVector> raw;
+            for (const auto &p : ref) {
+                raw.push_back({p.x, p.y});
+            }
+            const auto nd = gene_gym::pareto::filter_nondominated(raw);
+            ref.clear();
+            for (const auto &v : nd) {
+                ref.push_back({v[0], v[1]});
+            }
+        }
+        gene_gym::svg::SvgPlotOptions opts;
+        opts.title = std::string("NSGA-II on 10D ") + (is_zdt1 ? "ZDT1" : "ZDT3") +
+                     " Pareto Front";
+        opts.x_label = "f1";
+        opts.y_label = "f2";
+        if (gene_gym::svg::save_svg(
+                svg_path,
+                gene_gym::svg::render_pareto_front(
+                    pts, ref, opts, "NSGA-II (pop=80)", "Analytical PF*"))) {
+            std::cout << "Saved Pareto front SVG to " << svg_path << "\n";
+        }
     }
 
     // --- Part 2: Bi-Objective TSP (Distance vs Risk/Toll) ---
