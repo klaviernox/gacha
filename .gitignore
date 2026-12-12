@@ -1,0 +1,30 @@
+# Build directories
+build/
+cmake-build-*/
+out/
+
+# Compiled binaries and objects
+*.exe
+*.out
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.so
+*.dylib
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Benchmark / plot outputs
+*.csv
+*.png
+data*.txt
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store

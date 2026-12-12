@@ -1,0 +1,69 @@
+#pragma once
+
+#include <cassert>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+namespace gene_gym {
+
+/**
+ * @brief Disjoint Set Union (Union-Find) with path compression and union by size.
+ */
+class DisjointSetUnion {
+  public:
+    explicit DisjointSetUnion(int size) : parent_(size), comp_size_(size, 1), components_(size), size_(size) {
+        assert(size > 0);
+        std::iota(parent_.begin(), parent_.end(), 0);
+    }
+
+    int size() const noexcept { return size_; }
+
+    int component_count() const noexcept { return components_; }
+
+    bool is_connected() const noexcept { return components_ == 1; }
+
+    int find(int u) {
+        assert(0 <= u && u < size_);
+        while (parent_[u] != u) {
+            parent_[u] = parent_[parent_[u]];
+            u = parent_[u];
+        }
+        return u;
+    }
+
+    bool same(int u, int v) {
+        assert(0 <= u && u < size_);
+        assert(0 <= v && v < size_);
+        return find(u) == find(v);
+    }
+
+    /**
+     * @brief Merge components containing u and v.
+     * @return Root of the merged component.
+     */
+    int merge(int u, int v) {
+        assert(0 <= u && u < size_);
+        assert(0 <= v && v < size_);
+        u = find(u);
+        v = find(v);
+        if (u == v) {
+            return u;
+        }
+        if (comp_size_[u] > comp_size_[v]) {
+            std::swap(u, v);
+        }
+        parent_[u] = v;
+        comp_size_[v] += comp_size_[u];
+        --components_;
+        return v;
+    }
+
+  private:
+    std::vector<int> parent_;
+    std::vector<int> comp_size_;
+    int components_;
+    int size_;
+};
+
+} // namespace gene_gym

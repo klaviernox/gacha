@@ -1,2 +1,76 @@
-# ComputationalIntelligence
-ComputationalIntelligence
+# gene-gym
+
+A header-only C++17 library of classic heuristic and metaheuristic optimization algorithms, refactored from computational intelligence coursework into a clean, modular codebase.
+
+## Features
+
+- **Simulated Annealing (`include/gene_gym/sa.hpp`)**
+  - Generic `SimulatedAnnealing::solve<State, Score>` supporting arbitrary state and objective types
+  - Built-in cooling schedules: `exponential`, `linear`, `inverse`, `quick`, and `logarithmic`
+- **Ant Colony Optimization (`include/gene_gym/aco.hpp`)**
+  - `AntColonyTSP::solve` (Ant System) and `nearest_neighbor_tsp` baseline for Traveling Salesperson instances
+- **Particle Swarm Optimization (`include/gene_gym/pso.hpp`)**
+  - `ContinuousPSO::minimize` for continuous multidimensional optimization
+  - `BinaryMaxCutPSO::solve` for discrete Max-Cut optimization
+  - `HybridMaxCutPSO::solve` combining binary PSO with Simulated Annealing local refinement
+- **Graph & Data Structure Utilities (`include/gene_gym/dsu.hpp`, `include/gene_gym/graph_generator.hpp`)**
+  - `DisjointSetUnion` with path compression and union by size
+  - Random tree, random connected graph, sparse graph, bipartite graph, complete graph, and weighted TSP graph generators
+
+## Directory Structure
+
+```text
+gene-gym/
+├── include/gene_gym/
+│   ├── aco.hpp               # Ant Colony Optimization (TSP) & nearest-neighbor greedy
+│   ├── dsu.hpp               # Disjoint Set Union
+│   ├── graph_generator.hpp   # Random graph & TSP matrix generators
+│   ├── pso.hpp               # Continuous PSO, Binary Max-Cut PSO, Hybrid PSO+SA
+│   └── sa.hpp                # Generic Simulated Annealing & cooling schedules
+├── examples/
+│   ├── tsp_benchmark.cpp     # Exact DP vs Greedy vs SA vs ACO on TSP
+│   ├── min_ball_benchmark.cpp# PSO vs SA (+ 3D ternary search) on Minimum Enclosing Ball
+│   ├── max_cut_benchmark.cpp # Binary PSO vs Hybrid PSO+SA on Max-Cut
+│   └── knapsack_sa.cpp       # SA vs Exact DP on 0/1 Knapsack
+├── tests/
+│   └── test_all.cpp          # Unit tests for all algorithms and utilities
+├── scripts/
+│   └── plot_results.py       # Plot CSV outputs produced by benchmarks
+├── CMakeLists.txt
+└── LICENSE
+```
+
+## Build & Run
+
+Requires a C++17 compiler and CMake (>= 3.16).
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+### Running Benchmarks
+
+Each benchmark prints a summary table to stdout and optionally exports CSV for plotting:
+
+```bash
+./build/tsp_benchmark --min-n 5 --max-n 16 --csv tsp.csv
+./build/min_ball_benchmark --min-dim 3 --max-dim 30 --csv min_ball.csv
+./build/max_cut_benchmark --min-n 5 --max-n 50 --csv max_cut.csv
+./build/knapsack_sa
+```
+
+### Plotting Results (Optional)
+
+Requires `matplotlib`:
+
+```bash
+python scripts/plot_results.py tsp tsp.csv --out tsp.png
+python scripts/plot_results.py min_ball min_ball.csv --out min_ball.png
+python scripts/plot_results.py max_cut max_cut.csv --out max_cut.png
+```
+
+## License
+
+GNU General Public License v3.0 — see [LICENSE](LICENSE).

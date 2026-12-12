@@ -1,0 +1,207 @@
+#include "gene_gym/aco.hpp"
+#include "gene_gym/dsu.hpp"
+#include "gene_gym/graph_generator.hpp"
+#include "gene_gym/pso.hpp"
+#include "gene_gym/sa.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <random>
+#include <vector>
+
+#define GGYM_CHECK(cond)                                                                           \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            std::cerr << "Test failed: " #cond " at " << __FILE__ << ":" << __LINE__ << "\n";      \
+            std::exit(1);                                                                          \
+        }                                                                                          \
+    } while (0)
+
+namespace {
+
+void test_dsu() {
+    gene_gym::DisjointSetUnion dsu(5);
+    GGYM_CHECK(dsu.size() == 5);
+    GGYM_CHECK(dsu.component_count() == 5);
+    GGYM_CHECK(!dsu.is_connected());
+
+    dsu.merge(0, 1);
+    dsu.merge(2, 3);
+    GGYM_CHECK(dsu.same(0, 1));
+    GGYM_CHECK(!dsu.same(0, 2));
+    GGYM_CHECK(dsu.component_count() == 3);
+
+    dsu.merge(1, 2);
+    dsu.merge(3, 4);
+    GGYM_CHECK(dsu.is_connected());
+    GGYM_CHECK(dsu.component_count() == 1);
+    GGYM_CHECK(dsu.same(0, 4));
+}
+
+bool is_connected(const gene_gym::graph::AdjacencyList &g) {
+    const int n = static_cast<int>(g.size());
+    std::vector<bool> vis(n, false);
+    std::vector<int> stack = {0};
+    vis[0] = true;
+    int seen = 0;
+    while (!stack.empty()) {
+        int u = stack.back();
+        stack.pop_back();
+        ++seen;
+        for (int v : g[u]) {
+            if (!vis[v]) {
+                vis[v] = true;
+                stack.push_back(v);
+            }
+        }
+    }
+    return seen == n;
+}
+
+int count_edges(const gene_gym::graph::AdjacencyList &g) {
+    int sum = 0;
+    for (const auto &adj : g) {
+        sum += static_cast<int>(adj.size());
+    }
+    GGYM_CHECK(sum % 2 == 0);
+    return sum / 2;
+}
+
+void test_graph_generators() {
+    std::mt19937 rng(123);
+
+    auto tree = gene_gym::graph::random_tree(10, rng);
+    GGYM_CHECK(is_connected(tree));
+    GGYM_CHECK(count_edges(tree) == 9);
+
+    auto complete = gene_gym::graph::complete_graph(6);
+    GGYM_CHECK(count_edges(complete) == 15);
+    auto mat = gene_gym::graph::to_adjacency_matrix(complete);
+    GGYM_CHECK(mat[0][1] == 1 && mat[0][0] == 0);
+
+    auto sparse = gene_gym::graph::sparse_graph(12, rng);
+    GGYM_CHECK(is_connected(sparse));
+
+    auto bip = gene_gym::graph::bipartite_graph(10, rng);
+    GGYM_CHECK(is_connected(bip));
+    std::vector<int> color(10, -1);
+    std::vector<int> stack = {0};
+    color[0] = 0;
+    while (!stack.empty()) {
+        int u = stack.back();
+        stack.pop_back();
+        for (int v : bip[u]) {
+            if (color[v] == -1) {
+                color[v] = 1 - color[u];
+                stack.push_back(v);
+            } else {
+                GGYM_CHECK(color[v] != color[u]);
+            }
+        }
+    }
+}
+
+void test_simulated_annealing() {
+    gene_gym::SAConfig cfg;
+    cfg.initial_temp = 500.0;
+    cfg.min_temp = 1e-6;
+    cfg.seed = 7;
+
+    auto res = gene_gym::SimulatedAnnealing::solve<std::vector<double>, double>(
+        {20.0, -20.0},
+        [](const std::vector<double> &s) {
+            const double dx = s[0] - 3.0;
+            const double dy = s[1] + 2.0;
+            return dx * dx + dy * dy;
+        },
+        [](double a, double b) { return a < b; },
+        [](const std::vector<double> &s, double temp, std::mt19937 &rng) {
+            const double step = std::min(5.0, std::max(0.01, temp * 0.05));
+            std::uniform_real_distribution<double> dist(-step, step);
+            return std::vector<double>{s[0] + dist(rng), s[1] + dist(rng)};
+        },
+        gene_gym::cooling::exponential(0.995),
+        cfg);
+
+    GGYM_CHECK(res.best_score < 0.05);
+    GGYM_CHECK(std::abs(res.best_state[0] - 3.0) < 0.3);
+    GGYM_CHECK(std::abs(res.best_state[1] + 2.0) < 0.3);
+}
+
+void test_aco_tsp() {
+    std::vector<std::vector<int>> dist = {
+        {0, 1, 100, 100, 1},
+        {1, 0, 1, 100, 100},
+        {100, 1, 0, 1, 100},
+        {100, 100, 1, 0, 1},
+        {1, 100, 100, 1, 0},
+    };
+    gene_gym::ACOConfig cfg;
+    cfg.ant_count = 20;
+    cfg.epochs = 20;
+    cfg.seed = 42;
+
+    auto res = gene_gym::AntColonyTSP::solve(dist, cfg);
+    GGYM_CHECK(res.best_length == 5);
+    GGYM_CHECK(res.best_path.size() == 5);
+    std::vector<int> sorted = res.best_path;
+    std::sort(sorted.begin(), sorted.end());
+    for (int i = 0; i < 5; ++i) {
+        GGYM_CHECK(sorted[i] == i);
+    }
+}
+
+void test_continuous_pso() {
+    gene_gym::PSOConfig cfg;
+    cfg.num_particles = 50;
+    cfg.max_epochs = 250;
+    cfg.patience = 25;
+    cfg.seed = 99;
+
+    auto res = gene_gym::ContinuousPSO::minimize(
+        3,
+        [](const std::vector<double> &x) {
+            const double dx = x[0] - 10.0;
+            const double dy = x[1] + 5.0;
+            const double dz = x[2] - 2.0;
+            return dx * dx + dy * dy + dz * dz;
+        },
+        -20.0,
+        20.0,
+        cfg);
+
+    GGYM_CHECK(res.best_value < 1e-2);
+}
+
+void test_max_cut_pso() {
+    auto k4 = gene_gym::graph::complete_graph(4);
+    gene_gym::PSOConfig pso_cfg;
+    pso_cfg.num_particles = 20;
+    pso_cfg.max_epochs = 100;
+    pso_cfg.seed = 11;
+
+    auto naive_res = gene_gym::BinaryMaxCutPSO::solve(k4, pso_cfg);
+    GGYM_CHECK(naive_res.max_cut == 4);
+
+    gene_gym::HybridMaxCutConfig hybrid_cfg;
+    hybrid_cfg.pso = pso_cfg;
+    hybrid_cfg.sa.initial_temp = 200.0;
+    hybrid_cfg.sa.min_temp = 1e-3;
+    auto hybrid_res = gene_gym::HybridMaxCutPSO::solve(k4, hybrid_cfg);
+    GGYM_CHECK(hybrid_res.max_cut == 4);
+}
+
+} // namespace
+
+int main() {
+    test_dsu();
+    test_graph_generators();
+    test_simulated_annealing();
+    test_aco_tsp();
+    test_continuous_pso();
+    test_max_cut_pso();
+    std::cout << "All gene-gym tests passed!\n";
+    return 0;
+}
