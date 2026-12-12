@@ -1,6 +1,7 @@
 #include "gene_gym/metaheuristics/pso.hpp"
 #include "gene_gym/metaheuristics/tabu.hpp"
 #include "gene_gym/utilities/graph_generator.hpp"
+#include "gene_gym/utilities/svg.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -45,6 +46,7 @@ int main(int argc, char **argv) {
     int max_n = 50;
     std::uint32_t seed = 42;
     std::string csv_path;
+    std::string svg_path;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -56,6 +58,8 @@ int main(int argc, char **argv) {
             seed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (arg == "--csv" && i + 1 < argc) {
             csv_path = argv[++i];
+        } else if (arg == "--svg" && i + 1 < argc) {
+            svg_path = argv[++i];
         }
     }
 
@@ -64,6 +68,13 @@ int main(int argc, char **argv) {
         csv.open(csv_path);
         csv << "n,naive_cut,hybrid_cut,tabu_cut,naive_ms,hybrid_ms,tabu_ms\n";
     }
+
+    gene_gym::svg::SvgXYSeries pso_cut_pts{"Binary PSO", {}, "", true};
+    gene_gym::svg::SvgXYSeries hybrid_cut_pts{"Hybrid PSO+SA", {}, "", true};
+    gene_gym::svg::SvgXYSeries tabu_cut_pts{"Tabu Search", {}, "", true};
+    gene_gym::svg::SvgXYSeries pso_ms_pts{"Binary PSO", {}, "", true};
+    gene_gym::svg::SvgXYSeries hybrid_ms_pts{"Hybrid PSO+SA", {}, "", true};
+    gene_gym::svg::SvgXYSeries tabu_ms_pts{"Tabu Search", {}, "", true};
 
     std::mt19937 rng(seed);
 
@@ -122,6 +133,26 @@ int main(int argc, char **argv) {
             csv << n << "," << naive_res.best_score << "," << hybrid_res.best_score << ","
                 << tabu_res.best_score << "," << naive_ms << "," << hybrid_ms << "," << tabu_ms
                 << "\n";
+        }
+        if (!svg_path.empty()) {
+            const double x = static_cast<double>(n);
+            pso_cut_pts.points.push_back({x, static_cast<double>(naive_res.best_score)});
+            hybrid_cut_pts.points.push_back({x, static_cast<double>(hybrid_res.best_score)});
+            tabu_cut_pts.points.push_back({x, static_cast<double>(tabu_res.best_score)});
+            pso_ms_pts.points.push_back({x, static_cast<double>(naive_ms)});
+            hybrid_ms_pts.points.push_back({x, static_cast<double>(hybrid_ms)});
+            tabu_ms_pts.points.push_back({x, static_cast<double>(tabu_ms)});
+        }
+    }
+
+    if (!svg_path.empty()) {
+        gene_gym::svg::SvgXYPanel left{"Cut Size vs Graph Size", "Graph Size (N)", "Cut Size",
+                                       {pso_cut_pts, hybrid_cut_pts, tabu_cut_pts}, false, true};
+        gene_gym::svg::SvgXYPanel right{"Runtime Scaling", "Graph Size (N)", "Runtime (ms)",
+                                        {pso_ms_pts, hybrid_ms_pts, tabu_ms_pts}, false, true};
+        if (gene_gym::svg::save_svg(
+                svg_path, gene_gym::svg::render_dual_xy_chart(left, right, "Max-Cut Scaling Benchmark"))) {
+            std::cout << "Saved Max-Cut scaling SVG to " << svg_path << "\n";
         }
     }
 

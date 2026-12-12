@@ -3,6 +3,7 @@
 #include "gene_gym/utilities/graph_generator.hpp"
 #include "gene_gym/metaheuristics/hlns.hpp"
 #include "gene_gym/metaheuristics/sa.hpp"
+#include "gene_gym/utilities/svg.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -84,6 +85,7 @@ int main(int argc, char **argv) {
     int max_n = 16;
     std::uint32_t seed = 42;
     std::string csv_path;
+    std::string svg_path;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -95,6 +97,8 @@ int main(int argc, char **argv) {
             seed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (arg == "--csv" && i + 1 < argc) {
             csv_path = argv[++i];
+        } else if (arg == "--svg" && i + 1 < argc) {
+            svg_path = argv[++i];
         }
     }
 
@@ -103,6 +107,17 @@ int main(int argc, char **argv) {
         csv.open(csv_path);
         csv << "n,dp_opt,greedy,sa_best,aco_best,perm_ga,hlns,sa_ms,aco_ms,ga_ms,hlns_ms\n";
     }
+
+    gene_gym::svg::SvgXYSeries dp_pts{"Exact DP", {}, "", true};
+    gene_gym::svg::SvgXYSeries greedy_pts{"Greedy", {}, "", true};
+    gene_gym::svg::SvgXYSeries sa_pts{"SA", {}, "", true};
+    gene_gym::svg::SvgXYSeries aco_pts{"ACO", {}, "", true};
+    gene_gym::svg::SvgXYSeries ga_pts{"Perm-GA", {}, "", true};
+    gene_gym::svg::SvgXYSeries hlns_pts{"Trace-HLNS", {}, "", true};
+    gene_gym::svg::SvgXYSeries sa_time{"SA", {}, "#059669", true};
+    gene_gym::svg::SvgXYSeries aco_time{"ACO", {}, "#d97706", true};
+    gene_gym::svg::SvgXYSeries ga_time{"Perm-GA", {}, "#7c3aed", true};
+    gene_gym::svg::SvgXYSeries hlns_time{"Trace-HLNS", {}, "#0891b2", true};
 
     std::mt19937 rng(seed);
 
@@ -173,6 +188,33 @@ int main(int argc, char **argv) {
             csv << n << "," << dp_opt << "," << greedy_ans << "," << sa_res.best_score << ","
                 << aco_res.best_score << "," << ga_res.best_score << "," << hlns_res.best_score
                 << "," << sa_ms << "," << aco_ms << "," << ga_ms << "," << hlns_ms << "\n";
+        }
+        if (!svg_path.empty()) {
+            const double x = static_cast<double>(n);
+            if (dp_opt >= 0) {
+                dp_pts.points.push_back({x, static_cast<double>(dp_opt)});
+            }
+            greedy_pts.points.push_back({x, static_cast<double>(greedy_ans)});
+            sa_pts.points.push_back({x, static_cast<double>(sa_res.best_score)});
+            aco_pts.points.push_back({x, static_cast<double>(aco_res.best_score)});
+            ga_pts.points.push_back({x, static_cast<double>(ga_res.best_score)});
+            hlns_pts.points.push_back({x, static_cast<double>(hlns_res.best_score)});
+            sa_time.points.push_back({x, static_cast<double>(sa_ms)});
+            aco_time.points.push_back({x, static_cast<double>(aco_ms)});
+            ga_time.points.push_back({x, static_cast<double>(ga_ms)});
+            hlns_time.points.push_back({x, static_cast<double>(hlns_ms)});
+        }
+    }
+
+    if (!svg_path.empty()) {
+        gene_gym::svg::SvgXYPanel left{"Tour Length vs Cities", "Cities (N)", "Tour Length",
+                                       {dp_pts, greedy_pts, sa_pts, aco_pts, ga_pts, hlns_pts},
+                                       false, true};
+        gene_gym::svg::SvgXYPanel right{"Runtime Scaling", "Cities (N)", "Runtime (ms)",
+                                        {sa_time, aco_time, ga_time, hlns_time}, false, true};
+        if (gene_gym::svg::save_svg(
+                svg_path, gene_gym::svg::render_dual_xy_chart(left, right, "TSP Solver Scaling"))) {
+            std::cout << "Saved TSP scaling SVG to " << svg_path << "\n";
         }
     }
 

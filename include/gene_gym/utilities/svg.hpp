@@ -42,6 +42,22 @@ struct SvgPlotOptions {
     bool log_y = false;
 };
 
+struct SvgXYSeries {
+    std::string label;
+    std::vector<SvgPoint2D> points;
+    std::string color;
+    bool draw_markers = true;
+};
+
+struct SvgXYPanel {
+    std::string title;
+    std::string x_label = "X";
+    std::string y_label = "Y";
+    std::vector<SvgXYSeries> series;
+    bool log_y = false;
+    bool legend_left = true;
+};
+
 namespace detail {
 
 inline const std::array<const char *, 7> &palette() {
@@ -108,6 +124,163 @@ inline void write_header(std::ostringstream &out, int width, int height) {
         << "\" font-family=\"-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif\">\n";
     out << "  <rect x=\"1\" y=\"1\" width=\"" << (width - 2) << "\" height=\"" << (height - 2)
         << "\" rx=\"10\" fill=\"#ffffff\" stroke=\"#e2e8f0\" stroke-width=\"1.5\"/>\n";
+}
+
+inline void pad_interval(double &lo, double &hi, double pad_frac = 0.06) {
+    if (std::abs(hi - lo) < 1e-12) {
+        lo -= 1.0;
+        hi += 1.0;
+    } else {
+        const double pad = pad_frac * (hi - lo);
+        lo -= pad;
+        hi += pad;
+    }
+}
+
+inline void draw_xy_panel(std::ostringstream &out,
+                          const SvgXYPanel &panel,
+                          double origin_x,
+                          double origin_y,
+                          double panel_w,
+                          double panel_h) {
+    gene_gym::detail::require(!panel.series.empty(), "svg::draw_xy_panel: series cannot be empty");
+    bool has_points = false;
+    double x_min = std::numeric_limits<double>::max();
+    double x_max = std::numeric_limits<double>::lowest();
+    double min_pos = std::numeric_limits<double>::max();
+    std::size_t max_label_len = 6;
+    for (const auto &s : panel.series) {
+        max_label_len = std::max(max_label_len, s.label.size());
+        for (const auto &pt : s.points) {
+            has_points = true;
+            x_min = std::min(x_min, pt.x);
+            x_max = std::max(x_max, pt.x);
+            if (pt.y > 0.0) {
+                min_pos = std::min(min_pos, pt.y);
+            }
+        }
+    }
+    gene_gym::detail::require(has_points, "svg::draw_xy_panel: panel has no data points");
+
+    const double log_floor = (min_pos < std::numeric_limits<double>::max())
+                                 ? std::max(1e-16, min_pos * 0.2)
+                                 : 1e-12;
+    auto transform_y = [&](double v) {
+        return panel.log_y ? std::log10(std::max(v, log_floor)) : v;
+    };
+
+    double y_min = std::numeric_limits<double>::max();
+    double y_max = std::numeric_limits<double>::lowest();
+    for (const auto &s : panel.series) {
+        for (const auto &pt : s.points) {
+            const double ty = transform_y(pt.y);
+            y_min = std::min(y_min, ty);
+            y_max = std::max(y_max, ty);
+        }
+    }
+    pad_interval(x_min, x_max, 0.05);
+    pad_interval(y_min, y_max, 0.08);
+
+    const double pad_l = 74.0;
+    const double pad_r = 24.0;
+    const double pad_t = panel.title.empty() ? 22.0 : 40.0;
+    const double pad_b = 52.0;
+    const double plot_x = origin_x + pad_l;
+    const double plot_y = origin_y + pad_t;
+    const double plot_w = std::max(40.0, panel_w - pad_l - pad_r);
+    const double plot_h = std::max(40.0, panel_h - pad_t - pad_b);
+
+    auto map_x = [&](double x) { return plot_x + ((x - x_min) / (x_max - x_min)) * plot_w; };
+    auto map_y = [&](double v) {
+        return plot_y + plot_h - ((transform_y(v) - y_min) / (y_max - y_min)) * plot_h;
+    };
+
+    if (!panel.title.empty()) {
+        out << "  <text x=\"" << fmt_num(plot_x + 0.5 * plot_w, 1) << "\" y=\""
+            << fmt_num(origin_y + 24.0, 1)
+            << "\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"600\" fill=\"#0f172a\">"
+            << escape_xml(panel.title) << "</text>\n";
+    }
+
+    out << "  <rect x=\"" << fmt_num(plot_x) << "\" y=\"" << fmt_num(plot_y) << "\" width=\""
+        << fmt_num(plot_w) << "\" height=\"" << fmt_num(plot_h)
+        << "\" fill=\"#f8fafc\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
+
+    constexpr int kTicks = 5;
+    for (int t = 0; t <= kTicks; ++t) {
+        const double frac = static_cast<double>(t) / static_cast<double>(kTicks);
+        const double ty = y_min + frac * (y_max - y_min);
+        const double py = plot_y + plot_h - frac * plot_h;
+        out << "  <line x1=\"" << fmt_num(plot_x) << "\" y1=\"" << fmt_num(py) << "\" x2=\""
+            << fmt_num(plot_x + plot_w) << "\" y2=\"" << fmt_num(py)
+            << "\" stroke=\"#e2e8f0\" stroke-dasharray=\"4,4\"/>\n";
+        const double y_label_val = panel.log_y ? std::pow(10.0, ty) : ty;
+        out << "  <text x=\"" << fmt_num(plot_x - 8.0) << "\" y=\"" << fmt_num(py + 4.0)
+            << "\" text-anchor=\"end\" font-size=\"11\" fill=\"#475569\">"
+            << fmt_tick(y_label_val) << "</text>\n";
+
+        const double vx = x_min + frac * (x_max - x_min);
+        const double px = plot_x + frac * plot_w;
+        out << "  <line x1=\"" << fmt_num(px) << "\" y1=\"" << fmt_num(plot_y) << "\" x2=\""
+            << fmt_num(px) << "\" y2=\"" << fmt_num(plot_y + plot_h)
+            << "\" stroke=\"#e2e8f0\" stroke-dasharray=\"4,4\"/>\n";
+        out << "  <text x=\"" << fmt_num(px) << "\" y=\"" << fmt_num(plot_y + plot_h + 18.0)
+            << "\" text-anchor=\"middle\" font-size=\"11\" fill=\"#475569\">"
+            << fmt_tick(vx) << "</text>\n";
+    }
+
+    for (std::size_t idx = 0; idx < panel.series.size(); ++idx) {
+        const auto &s = panel.series[idx];
+        if (s.points.empty()) {
+            continue;
+        }
+        const std::string color = pick_color(s.color, idx);
+        if (s.points.size() >= 2) {
+            out << "  <polyline fill=\"none\" stroke=\"" << color << "\" stroke-width=\"2.1\" "
+                << "stroke-linejoin=\"round\" stroke-linecap=\"round\" points=\"";
+            for (const auto &pt : s.points) {
+                out << fmt_num(map_x(pt.x), 1) << "," << fmt_num(map_y(pt.y), 1) << " ";
+            }
+            out << "\"/>\n";
+        }
+        if (s.draw_markers || s.points.size() == 1) {
+            const double r = (s.points.size() == 1) ? 4.5 : 3.0;
+            for (const auto &pt : s.points) {
+                out << "  <circle cx=\"" << fmt_num(map_x(pt.x), 1) << "\" cy=\""
+                    << fmt_num(map_y(pt.y), 1) << "\" r=\"" << fmt_num(r, 1) << "\" fill=\""
+                    << color << "\" stroke=\"#ffffff\" stroke-width=\"0.9\"/>\n";
+            }
+        }
+    }
+
+    out << "  <text x=\"" << fmt_num(plot_x + 0.5 * plot_w) << "\" y=\""
+        << fmt_num(origin_y + panel_h - 12.0)
+        << "\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"500\" fill=\"#334155\">"
+        << escape_xml(panel.x_label) << "</text>\n";
+    const double y_title_x = origin_x + 18.0;
+    const double y_title_y = plot_y + 0.5 * plot_h;
+    out << "  <text x=\"" << fmt_num(y_title_x) << "\" y=\"" << fmt_num(y_title_y)
+        << "\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"500\" fill=\"#334155\" "
+        << "transform=\"rotate(-90 " << fmt_num(y_title_x) << " " << fmt_num(y_title_y) << ")\">"
+        << escape_xml(panel.y_label + (panel.log_y ? " (log10)" : "")) << "</text>\n";
+
+    const double leg_w = std::min(plot_w - 20.0, std::max(120.0, static_cast<double>(max_label_len) * 6.8 + 44.0));
+    const double leg_h = 12.0 + 19.0 * static_cast<double>(panel.series.size());
+    const double leg_x = panel.legend_left ? (plot_x + 10.0) : (plot_x + plot_w - leg_w - 10.0);
+    const double leg_y = plot_y + 10.0;
+    out << "  <rect x=\"" << fmt_num(leg_x) << "\" y=\"" << fmt_num(leg_y) << "\" width=\""
+        << fmt_num(leg_w) << "\" height=\"" << fmt_num(leg_h)
+        << "\" rx=\"6\" fill=\"#ffffff\" fill-opacity=\"0.92\" stroke=\"#cbd5e1\"/>\n";
+    for (std::size_t idx = 0; idx < panel.series.size(); ++idx) {
+        const double row_y = leg_y + 17.0 + 19.0 * static_cast<double>(idx);
+        const std::string color = pick_color(panel.series[idx].color, idx);
+        out << "  <line x1=\"" << fmt_num(leg_x + 9.0) << "\" y1=\"" << fmt_num(row_y - 4.0)
+            << "\" x2=\"" << fmt_num(leg_x + 25.0) << "\" y2=\"" << fmt_num(row_y - 4.0)
+            << "\" stroke=\"" << color << "\" stroke-width=\"2.4\"/>\n";
+        out << "  <text x=\"" << fmt_num(leg_x + 32.0) << "\" y=\"" << fmt_num(row_y)
+            << "\" font-size=\"11\" fill=\"#1e293b\">" << escape_xml(panel.series[idx].label)
+            << "</text>\n";
+    }
 }
 
 } // namespace detail
@@ -692,6 +865,46 @@ inline std::string render_enclosing_ball(const std::vector<SvgPoint2D> &points,
         << detail::fmt_num(c_px.y, 1)
         << "\" r=\"4.5\" fill=\"#dc2626\" stroke=\"#ffffff\" stroke-width=\"1.2\"/>\n";
 
+    out << "</svg>\n";
+    return out.str();
+}
+
+/**
+ * @brief Renders a single XY line/scatter chart (ideal for scaling curves across problem sizes).
+ */
+inline std::string render_xy_chart(const SvgXYPanel &panel, int width = 760, int height = 420) {
+    gene_gym::detail::require(width >= 300 && height >= 200,
+                              "svg::render_xy_chart: invalid canvas dimensions");
+    std::ostringstream out;
+    detail::write_header(out, width, height);
+    detail::draw_xy_panel(out, panel, 0.0, 0.0, static_cast<double>(width), static_cast<double>(height));
+    out << "</svg>\n";
+    return out.str();
+}
+
+/**
+ * @brief Renders two side-by-side XY charts (e.g., Solution Quality + Runtime Scaling).
+ */
+inline std::string render_dual_xy_chart(const SvgXYPanel &left,
+                                        const SvgXYPanel &right,
+                                        const std::string &title = "",
+                                        int width = 1120,
+                                        int height = 440) {
+    gene_gym::detail::require(width >= 600 && height >= 240,
+                              "svg::render_dual_xy_chart: invalid canvas dimensions");
+    std::ostringstream out;
+    detail::write_header(out, width, height);
+    const double top_off = title.empty() ? 8.0 : 38.0;
+    if (!title.empty()) {
+        out << "  <text x=\"" << detail::fmt_num(width * 0.5, 1)
+            << "\" y=\"28\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"600\" "
+               "fill=\"#0f172a\">"
+            << detail::escape_xml(title) << "</text>\n";
+    }
+    const double half_w = (static_cast<double>(width) - 16.0) * 0.5;
+    const double panel_h = static_cast<double>(height) - top_off - 4.0;
+    detail::draw_xy_panel(out, left, 8.0, top_off, half_w, panel_h);
+    detail::draw_xy_panel(out, right, 8.0 + half_w, top_off, half_w, panel_h);
     out << "</svg>\n";
     return out.str();
 }

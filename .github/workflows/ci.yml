@@ -29,11 +29,3 @@ jobs:
 
       - name: Verify CMake install
         run: cmake --install build --config ${{ matrix.build_type }} --prefix build/install_stage
-
-      - name: Check Python scripts
-        if: matrix.os == 'ubuntu-latest' && matrix.build_type == 'Release'
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m py_compile scripts/plot_results.py
-        if: matrix.os == 'ubuntu-latest' && matrix.build_type == 'Release'

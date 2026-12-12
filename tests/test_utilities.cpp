@@ -169,9 +169,16 @@ void test_svg_rendering() {
         gene_gym::svg::render_enclosing_ball({{-1.0, 0.0}, {1.0, 0.0}}, {0.0, 0.0}, 1.0);
     GGYM_CHECK(contains(ball, "<circle ") && contains(ball, "</svg>"));
 
+    const gene_gym::svg::SvgXYPanel xy_panel{
+        "Quality", "N", "Score", {{"PSO", {{5.0, 10.0}, {10.0, 20.0}}, "", true}}, false, true};
+    const std::string xy = gene_gym::svg::render_xy_chart(xy_panel);
+    const std::string dual = gene_gym::svg::render_dual_xy_chart(xy_panel, xy_panel, "Dual");
+    GGYM_CHECK(contains(xy, "<polyline ") && contains(dual, "Dual") && contains(dual, "</svg>"));
+
     GGYM_EXPECT_INVALID((void)gene_gym::svg::render_convergence({}));
     GGYM_EXPECT_INVALID((void)gene_gym::svg::render_pareto_front({}));
     GGYM_EXPECT_INVALID((void)gene_gym::svg::render_enclosing_ball({{0.0, 0.0}}, {0.0, 0.0}, -1.0));
+    GGYM_EXPECT_INVALID((void)gene_gym::svg::render_xy_chart({"Empty", "X", "Y", {}, false, true}));
 }
 
 } // namespace

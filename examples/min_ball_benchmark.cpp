@@ -1,5 +1,6 @@
 #include "gene_gym/metaheuristics/pso.hpp"
 #include "gene_gym/metaheuristics/sa.hpp"
+#include "gene_gym/utilities/svg.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -88,6 +89,7 @@ int main(int argc, char **argv) {
     int num_points = 100;
     std::uint32_t seed = 42;
     std::string csv_path;
+    std::string svg_path;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -101,6 +103,8 @@ int main(int argc, char **argv) {
             seed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (arg == "--csv" && i + 1 < argc) {
             csv_path = argv[++i];
+        } else if (arg == "--svg" && i + 1 < argc) {
+            svg_path = argv[++i];
         }
     }
 
@@ -109,6 +113,12 @@ int main(int argc, char **argv) {
         csv.open(csv_path);
         csv << "dim,pso_radius,sa_radius,pso_ms,sa_ms,exact_3d\n";
     }
+
+    gene_gym::svg::SvgXYSeries pso_r_pts{"PSO", {}, "", true};
+    gene_gym::svg::SvgXYSeries sa_r_pts{"SA", {}, "", true};
+    gene_gym::svg::SvgXYSeries exact_pts{"3D Exact", {}, "", true};
+    gene_gym::svg::SvgXYSeries pso_ms_pts{"PSO", {}, "", true};
+    gene_gym::svg::SvgXYSeries sa_ms_pts{"SA", {}, "", true};
 
     std::mt19937 rng(seed);
     std::uniform_int_distribution<int> coord_dist(0, 999);
@@ -189,6 +199,32 @@ int main(int argc, char **argv) {
         if (csv.is_open()) {
             csv << dim << "," << pso_res.best_score << "," << sa_radius << "," << pso_ms << ","
                 << sa_ms << "," << exact_3d << "\n";
+        }
+        if (!svg_path.empty()) {
+            const double x = static_cast<double>(dim);
+            pso_r_pts.points.push_back({x, pso_res.best_score});
+            sa_r_pts.points.push_back({x, sa_radius});
+            if (dim == 3) {
+                exact_pts.points.push_back({x, exact_3d});
+            }
+            pso_ms_pts.points.push_back({x, static_cast<double>(pso_ms)});
+            sa_ms_pts.points.push_back({x, static_cast<double>(sa_ms)});
+        }
+    }
+
+    if (!svg_path.empty()) {
+        std::vector<gene_gym::svg::SvgXYSeries> left_series = {pso_r_pts, sa_r_pts};
+        if (!exact_pts.points.empty()) {
+            left_series.push_back(exact_pts);
+        }
+        gene_gym::svg::SvgXYPanel left{"Enclosing Radius vs Dimension", "Dimension", "Radius",
+                                       left_series, false, true};
+        gene_gym::svg::SvgXYPanel right{"Runtime Scaling", "Dimension", "Runtime (ms)",
+                                        {pso_ms_pts, sa_ms_pts}, false, true};
+        if (gene_gym::svg::save_svg(
+                svg_path,
+                gene_gym::svg::render_dual_xy_chart(left, right, "Minimum Enclosing Ball Scaling"))) {
+            std::cout << "Saved Min-Ball scaling SVG to " << svg_path << "\n";
         }
     }
 

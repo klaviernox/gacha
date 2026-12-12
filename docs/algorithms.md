@@ -45,7 +45,7 @@ All headers live under `include/gene_gym/` and require only the C++17 standard l
 | `utilities/graph_generator.hpp` | `graph::random_tree`, `random_graph`, `complete_graph`, `sparse_graph`, `bipartite_graph`, `weighted_complete_graph` | Deterministic seeded graph and TSP distance matrix generators |
 | `utilities/operators.hpp` | `detail::{sbx_crossover, polynomial_mutation, random_discrete, mutate_discrete, random_permutation, order_crossover, mutate_permutation, apply_2opt}` | Shared continuous, discrete, and permutation operators reused across solvers |
 | `utilities/pareto.hpp` | `pareto::ParetoMap`, `strictly_dominates`, `weakly_dominates`, `filter_nondominated` | Arbitrary-dimension minimization Pareto front container and dominance helpers |
-| `utilities/svg.hpp` | `svg::render_convergence`, `svg::render_pareto_front`, `svg::render_grid_paths`, `svg::render_tsp_tour`, `svg::render_enclosing_ball`, `svg::save_svg` | Zero-dependency standalone `.svg` vector export for plots and spatial layouts |
+| `utilities/svg.hpp` | `svg::render_convergence`, `svg::render_pareto_front`, `svg::render_xy_chart`, `svg::render_dual_xy_chart`, `svg::render_grid_paths`, `svg::render_tsp_tour`, `svg::render_enclosing_ball`, `svg::save_svg` | Zero-dependency standalone `.svg` vector export for plots, scaling benchmarks, and spatial layouts |
 | `utilities/validation.hpp` | `detail::require` | Release-active precondition checks throwing `std::invalid_argument` |
 
 ## Convergence History

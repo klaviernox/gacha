@@ -11,7 +11,7 @@ A zero-dependency, header-only C++17 library of classic metaheuristic, heuristic
 
 - **WebAssembly Interactive Playground**: Zero-dependency browser lab under `web/` (`GridMOAStar` editor, TSP arena, 2D continuous contour swarm replay, `NSGA2` front animation, Min-Ball, Web Worker progress, and direct `.svg` export) auto-deployed via GitHub Pages
 
-See the interactive [WebAssembly Playground](https://phlzy.github.io/gene-gym/), [docs/algorithms.md](docs/algorithms.md) for the full module reference, and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries, SVG export, and CSV plotting.
+See the interactive [WebAssembly Playground](https://phlzy.github.io/gene-gym/), [docs/algorithms.md](docs/algorithms.md) for the full module reference, and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries and SVG export.
 
 ## Visual Showcase
 
@@ -76,7 +76,6 @@ gene-gym/
 ├── web/                # WebAssembly interactive playground (Embind C++ bindings + Web Worker UI)
 ├── examples/           # Benchmark & comparison demos
 ├── tests/              # Modular unit tests & header self-containment checks
-├── scripts/            # CSV visualization helpers (plot_results.py)
 ├── docs/               # Algorithm reference, benchmark guide, and SVG showcase images
 └── cmake/              # CMake package config template
 ```
