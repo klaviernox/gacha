@@ -6,7 +6,6 @@
 #include "../utilities/validation.hpp"
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -26,7 +25,7 @@ struct WOAConfig {
     double eps = 1e-9;
     ContinuousBounds bounds{};
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 namespace detail {
@@ -360,7 +359,7 @@ struct HybridGAWOAConfig {
     double mutation_rate = 0.2;
     double spiral_b = 1.0;
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 /**

@@ -4,7 +4,6 @@
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
 
-#include <cassert>
 #include <cstdint>
 #include <limits>
 #include <random>
@@ -28,7 +27,7 @@ struct DEConfig {
     DEStrategy strategy = DEStrategy::Rand1Bin;
     ContinuousBounds bounds{};
     bool record_history = false;
-    std::uint32_t seed = std::random_device{}();
+    std::uint32_t seed = 42;
 };
 
 /**

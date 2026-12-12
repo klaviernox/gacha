@@ -50,7 +50,7 @@ cmake --install build --prefix /path/to/install
 gene-gym/
 ├── include/gene_gym/   # Header-only library (utilities/, metaheuristics/, search/, gene_gym.hpp)
 ├── examples/           # Benchmark & comparison demos
-├── tests/              # CTest unit test suite
+├── tests/              # Modular unit tests & header self-containment checks
 ├── scripts/            # CSV visualization helpers (plot_results.py)
 ├── docs/               # Algorithm reference & benchmark guide
 └── cmake/              # CMake package config template
