@@ -62,4 +62,41 @@ inline double ackley(const std::vector<double> &x) {
     return term1 + term2 + 20.0 + std::exp(1.0);
 }
 
+/**
+ * @brief ZDT1 bi-objective continuous benchmark (convex front f2 = 1 - sqrt(f1)).
+ *        Domain: [0, 1]^n (n >= 2).
+ */
+inline std::vector<double> zdt1(const std::vector<double> &x) {
+    assert(x.size() >= 2);
+    constexpr double kPi = 3.14159265358979323846;
+    (void)kPi;
+    const double f1 = x[0];
+    double tail_sum = 0.0;
+    for (std::size_t i = 1; i < x.size(); ++i) {
+        tail_sum += x[i];
+    }
+    const double g = 1.0 + 9.0 * tail_sum / static_cast<double>(x.size() - 1);
+    const double ratio = (g > 0.0) ? std::max(0.0, f1 / g) : 0.0;
+    const double f2 = g * (1.0 - std::sqrt(ratio));
+    return {f1, f2};
+}
+
+/**
+ * @brief ZDT3 bi-objective continuous benchmark (disconnected front).
+ *        Domain: [0, 1]^n (n >= 2).
+ */
+inline std::vector<double> zdt3(const std::vector<double> &x) {
+    assert(x.size() >= 2);
+    constexpr double kTenPi = 31.4159265358979323846;
+    const double f1 = x[0];
+    double tail_sum = 0.0;
+    for (std::size_t i = 1; i < x.size(); ++i) {
+        tail_sum += x[i];
+    }
+    const double g = 1.0 + 9.0 * tail_sum / static_cast<double>(x.size() - 1);
+    const double ratio = (g > 0.0) ? std::max(0.0, f1 / g) : 0.0;
+    const double f2 = g * (1.0 - std::sqrt(ratio) - ratio * std::sin(kTenPi * f1));
+    return {f1, f2};
+}
+
 } // namespace gene_gym::benchmarks

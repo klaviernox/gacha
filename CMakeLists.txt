@@ -49,6 +49,9 @@ if(GENE_GYM_BUILD_EXAMPLES)
 
     add_executable(continuous_benchmark examples/continuous_benchmark.cpp)
     target_link_libraries(continuous_benchmark PRIVATE gene_gym::gene_gym)
+
+    add_executable(mo_benchmark examples/mo_benchmark.cpp)
+    target_link_libraries(mo_benchmark PRIVATE gene_gym::gene_gym)
 endif()
 
 if(GENE_GYM_BUILD_TESTS)

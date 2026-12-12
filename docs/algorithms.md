@@ -14,6 +14,7 @@ All headers live under `include/gene_gym/` and require only the C++17 standard l
 |---|---|---|
 | `metaheuristics/ga.hpp` | `GeneticAlgorithm::solve`, `solve_discrete`, `solve_permutation` | Generic $(\mu + \lambda)$ elitist GA; permutation mode uses Order Crossover (OX1) and swap/2-opt mutation |
 | `metaheuristics/hlns.hpp` | `LargeNeighborhoodSearch::solve`, `TraceGuidedHLNS::solve_permutation` | Destroy-and-Repair LNS and permutation GA combined with an elite edge-transition trace matrix |
+| `metaheuristics/nsga2.hpp` | `NSGA2::solve`, `solve_continuous`, `solve_permutation` | Non-dominated Sorting GA-II with crowding distance, SBX crossover, and polynomial mutation |
 | `metaheuristics/coeas.hpp` | `COEAS::solve`, `solve_discrete` | Dual-population Cooperative EA ($P_C$ strict + $P_D$ relaxed helper + elite archive $EA$) |
 | `metaheuristics/de.hpp` | `DifferentialEvolution::minimize` | Continuous minimization (`DEStrategy::Rand1Bin` and `DEStrategy::Best1Bin`) with optional `ContinuousBounds` |
 | `metaheuristics/woa.hpp` | `WhaleOptimization::minimize`, `solve_discrete`, `HybridGAWOA::solve_discrete` | Continuous/discrete Whale Optimization and hybrid GA+WOA (`HGWA`) switching on stagnation |
@@ -27,14 +28,14 @@ All headers live under `include/gene_gym/` and require only the C++17 standard l
 | Header | Main API | Notes |
 |---|---|---|
 | `utilities/bounds.hpp` | `ContinuousBounds`, `apply_bounds` | `BoundaryMode::Unconstrained`, `Clamp`, and `Reflect` domain policies shared across `PSO`, `WOA`, and `DE` |
-| `utilities/benchmarks.hpp` | `benchmarks::sphere`, `rastrigin`, `rosenbrock`, `ackley` | Standard continuous test functions (all with global minimum `0.0`) |
+| `utilities/benchmarks.hpp` | `benchmarks::sphere`, `rastrigin`, `rosenbrock`, `ackley`, `zdt1`, `zdt3` | Single-objective and bi-objective (`ZDT1`, `ZDT3`) standard test functions |
 | `utilities/dsu.hpp` | `DisjointSetUnion` | Path compression + union by size |
 | `utilities/graph_generator.hpp` | `graph::random_tree`, `random_graph`, `complete_graph`, `sparse_graph`, `bipartite_graph`, `weighted_complete_graph` | Deterministic seeded graph and TSP distance matrix generators |
 | `utilities/pareto.hpp` | `pareto::ParetoMap`, `strictly_dominates`, `weakly_dominates`, `filter_nondominated` | Arbitrary-dimension minimization Pareto front container and dominance helpers |
 
 ## Convergence History
 
-Every iterative solver config (`PSOConfig`, `WOAConfig`, `HybridGAWOAConfig`, `DEConfig`, `SAConfig`, `TabuConfig`, `ACOConfig`, `GAConfig`, `COEASConfig`, `LNSConfig`, `HLNSConfig`) accepts:
+Every iterative solver config (`PSOConfig`, `WOAConfig`, `HybridGAWOAConfig`, `DEConfig`, `SAConfig`, `TabuConfig`, `ACOConfig`, `GAConfig`, `COEASConfig`, `LNSConfig`, `HLNSConfig`, `NSGA2Config`) accepts:
 
 ```cpp
 cfg.record_history = true;
