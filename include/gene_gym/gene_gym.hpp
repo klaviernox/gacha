@@ -13,6 +13,7 @@
 #include "utilities/operators.hpp"
 #include "utilities/pareto.hpp"
 #include "utilities/result.hpp"
+#include "utilities/validation.hpp"
 
 // Metaheuristics
 #include "metaheuristics/aco.hpp"

@@ -79,7 +79,7 @@ int main(int argc, char **argv) {
         pso_cfg.record_history = capture;
         pso_cfg.seed = seed;
         const auto pso_res =
-            gene_gym::ContinuousPSO::solve_continuous(dim, clamp_bounds, spec.fn, pso_cfg);
+            gene_gym::ParticleSwarm::solve_continuous(dim, clamp_bounds, spec.fn, pso_cfg);
 
         gene_gym::WOAConfig woa_cfg;
         woa_cfg.population_size = 50;

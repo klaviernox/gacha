@@ -138,7 +138,7 @@ int main(int argc, char **argv) {
         pso_cfg.max_epochs = 400;
         pso_cfg.patience = 20;
         pso_cfg.seed = rng();
-        auto pso_res = gene_gym::ContinuousPSO::solve_continuous(
+        auto pso_res = gene_gym::ParticleSwarm::solve_continuous(
             dim,
             0.0,
             1000.0,

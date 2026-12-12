@@ -1,6 +1,8 @@
 #pragma once
 
-#include <cassert>
+#include "validation.hpp"
+
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -34,7 +36,7 @@ inline double rastrigin(const std::vector<double> &x) {
  * @brief Rosenbrock valley function: global min 0 at x = (1, ..., 1). Domain: [-5.0, 10.0].
  */
 inline double rosenbrock(const std::vector<double> &x) {
-    assert(x.size() >= 2);
+    detail::require(x.size() >= 2, "benchmarks::rosenbrock: dimension must be >= 2");
     double sum = 0.0;
     for (std::size_t i = 0; i + 1 < x.size(); ++i) {
         const double d1 = x[i + 1] - x[i] * x[i];
@@ -48,7 +50,7 @@ inline double rosenbrock(const std::vector<double> &x) {
  * @brief Ackley multimodal function: global min 0 at x = 0. Domain: [-32.768, 32.768].
  */
 inline double ackley(const std::vector<double> &x) {
-    assert(!x.empty());
+    detail::require(!x.empty(), "benchmarks::ackley: dimension must be >= 1");
     constexpr double kTwoPi = 6.28318530717958647692;
     const double n = static_cast<double>(x.size());
     double sum_sq = 0.0;
@@ -67,9 +69,7 @@ inline double ackley(const std::vector<double> &x) {
  *        Domain: [0, 1]^n (n >= 2).
  */
 inline std::vector<double> zdt1(const std::vector<double> &x) {
-    assert(x.size() >= 2);
-    constexpr double kPi = 3.14159265358979323846;
-    (void)kPi;
+    detail::require(x.size() >= 2, "benchmarks::zdt1: dimension must be >= 2");
     const double f1 = x[0];
     double tail_sum = 0.0;
     for (std::size_t i = 1; i < x.size(); ++i) {
@@ -86,7 +86,7 @@ inline std::vector<double> zdt1(const std::vector<double> &x) {
  *        Domain: [0, 1]^n (n >= 2).
  */
 inline std::vector<double> zdt3(const std::vector<double> &x) {
-    assert(x.size() >= 2);
+    detail::require(x.size() >= 2, "benchmarks::zdt3: dimension must be >= 2");
     constexpr double kTenPi = 31.4159265358979323846;
     const double f1 = x[0];
     double tail_sum = 0.0;

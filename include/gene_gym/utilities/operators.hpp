@@ -65,6 +65,20 @@ inline std::vector<int> mutate_discrete(const std::vector<int> &genome,
 }
 
 /**
+ * @brief Normalized Hamming distance in [0, 1] between equal-length integer vectors.
+ */
+inline double normalized_hamming_distance(const std::vector<int> &a, const std::vector<int> &b) {
+    assert(a.size() == b.size() && !a.empty());
+    int diff = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (a[i] != b[i]) {
+            ++diff;
+        }
+    }
+    return static_cast<double>(diff) / static_cast<double>(a.size());
+}
+
+/**
  * @brief Generates a random permutation over {0, ..., n - 1}.
  */
 inline std::vector<int> random_permutation(int n, std::mt19937 &rng) {

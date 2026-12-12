@@ -46,6 +46,28 @@ int exact_dp_tsp(const std::vector<std::vector<int>> &dist) {
     return ans;
 }
 
+int nearest_neighbor_tsp(const std::vector<std::vector<int>> &dist) {
+    const int n = static_cast<int>(dist.size());
+    std::vector<bool> visited(n, false);
+    int cur = 0;
+    visited[cur] = true;
+    int total_len = 0;
+    for (int step = 1; step < n; ++step) {
+        int next_city = -1;
+        int min_d = std::numeric_limits<int>::max();
+        for (int j = 0; j < n; ++j) {
+            if (!visited[j] && dist[cur][j] < min_d) {
+                min_d = dist[cur][j];
+                next_city = j;
+            }
+        }
+        total_len += min_d;
+        cur = next_city;
+        visited[cur] = true;
+    }
+    return total_len + dist[cur][0];
+}
+
 int tour_length(const std::vector<std::vector<int>> &dist, const std::vector<int> &tour) {
     const int n = static_cast<int>(tour.size());
     int total = 0;
@@ -93,7 +115,7 @@ int main(int argc, char **argv) {
     for (int n = min_n; n <= max_n; ++n) {
         auto dist = gene_gym::graph::weighted_complete_graph(n, n, 1000 + n - 1, rng);
         const int dp_opt = (n <= 19) ? exact_dp_tsp(dist) : -1;
-        const int greedy_ans = gene_gym::nearest_neighbor_tsp(dist).first;
+        const int greedy_ans = nearest_neighbor_tsp(dist);
 
         auto eval_tour = [&](const std::vector<int> &tour) { return tour_length(dist, tour); };
 
@@ -112,9 +134,10 @@ int main(int argc, char **argv) {
         auto t3 = std::chrono::steady_clock::now();
         gene_gym::ACOConfig aco_cfg;
         aco_cfg.ant_count = 40;
-        aco_cfg.epochs = 30;
+        aco_cfg.max_epochs = 30;
         aco_cfg.seed = rng();
-        auto aco_res = gene_gym::AntColonyTSP::solve(dist, aco_cfg);
+        auto aco_res = gene_gym::AntColony::solve_permutation(
+            n, eval_tour, aco_cfg, gene_gym::AntColony::heuristic_from_costs(dist));
         auto t4 = std::chrono::steady_clock::now();
         const auto aco_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
 

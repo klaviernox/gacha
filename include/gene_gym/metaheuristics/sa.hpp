@@ -3,6 +3,7 @@
 #include "../utilities/bounds.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -65,6 +66,8 @@ class SimulatedAnnealing {
         PerturbFn &&perturb,
         const cooling::Schedule &schedule = cooling::exponential(),
         const SAConfig &config = {}) {
+        detail::require(config.initial_temp > 0.0,
+                        "SimulatedAnnealing::solve: initial_temp must be > 0");
         std::mt19937 rng(config.seed);
         std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
 
@@ -131,8 +134,10 @@ class SimulatedAnnealing {
         EvalFn &&fitness,
         const SAConfig &config = {},
         const cooling::Schedule &schedule = cooling::exponential()) {
-        assert(dimension > 0);
-        assert(init_low < init_high);
+        detail::require(dimension > 0,
+                        "SimulatedAnnealing::solve_continuous: dimension must be > 0");
+        detail::require(init_low < init_high,
+                        "SimulatedAnnealing::solve_continuous: init_low must be < init_high");
 
         std::mt19937 init_rng(config.seed ^ 0x9e3779b9U);
         std::uniform_real_distribution<double> init_dist(init_low, init_high);
@@ -194,7 +199,10 @@ class SimulatedAnnealing {
                                BetterFn &&is_better,
                                const SAConfig &config = {},
                                const cooling::Schedule &schedule = cooling::exponential()) {
-        assert(dimension > 0 && min_val <= max_val);
+        detail::require(dimension > 0,
+                        "SimulatedAnnealing::solve_discrete: dimension must be > 0");
+        detail::require(min_val <= max_val,
+                        "SimulatedAnnealing::solve_discrete: min_val must be <= max_val");
 
         using ActualScore = std::conditional_t<
             std::is_void_v<Score>,
@@ -250,7 +258,7 @@ class SimulatedAnnealing {
                                   BetterFn &&is_better,
                                   const SAConfig &config = {},
                                   const cooling::Schedule &schedule = cooling::exponential()) {
-        assert(n > 1);
+        detail::require(n > 1, "SimulatedAnnealing::solve_permutation: n must be > 1");
 
         using ActualScore = std::conditional_t<
             std::is_void_v<Score>,

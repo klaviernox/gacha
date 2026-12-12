@@ -2,6 +2,7 @@
 
 #include "../utilities/dsu.hpp"
 #include "../utilities/pareto.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -82,10 +83,13 @@ struct GridMOAResult {
 class GridMOAStar {
   public:
     static GridMOAResult solve(const GridMOAProblem &problem, const GridMOAConfig &config = {}) {
-        assert(problem.rows > 0 && problem.cols > 0);
-        assert(static_cast<int>(problem.passable.size()) == problem.rows);
+        detail::require(problem.rows > 0 && problem.cols > 0,
+                        "GridMOAStar::solve: grid rows and cols must be > 0");
+        detail::require(static_cast<int>(problem.passable.size()) == problem.rows,
+                        "GridMOAStar::solve: passable row count mismatch");
         for (int r = 0; r < problem.rows; ++r) {
-            assert(static_cast<int>(problem.passable[r].size()) == problem.cols);
+            detail::require(static_cast<int>(problem.passable[r].size()) == problem.cols,
+                            "GridMOAStar::solve: passable column count mismatch");
         }
 
         const int rows = problem.rows;
@@ -94,8 +98,10 @@ class GridMOAStar {
             return r >= 0 && r < rows && c >= 0 && c < cols;
         };
 
-        assert(in_bounds(problem.start.row, problem.start.col));
-        assert(in_bounds(problem.goal.row, problem.goal.col));
+        detail::require(in_bounds(problem.start.row, problem.start.col),
+                        "GridMOAStar::solve: start coordinate out of bounds");
+        detail::require(in_bounds(problem.goal.row, problem.goal.col),
+                        "GridMOAStar::solve: goal coordinate out of bounds");
 
         if (!problem.passable[problem.start.row][problem.start.col] ||
             !problem.passable[problem.goal.row][problem.goal.col]) {
@@ -106,7 +112,8 @@ class GridMOAStar {
         std::vector<GridCoord> key_list;
         std::vector<std::vector<int>> key_matrix(rows, std::vector<int>(cols, -1));
         for (const auto &kp : problem.keypoints) {
-            assert(in_bounds(kp.row, kp.col));
+            detail::require(in_bounds(kp.row, kp.col),
+                            "GridMOAStar::solve: keypoint coordinate out of bounds");
             if (kp == problem.start || kp == problem.goal) {
                 continue;
             }
@@ -119,7 +126,7 @@ class GridMOAStar {
             }
         }
         const int dim_k = static_cast<int>(key_list.size());
-        assert(dim_k <= 20); // Bitmask state 2^dim_k
+        detail::require(dim_k <= 20, "GridMOAStar::solve: at most 20 unique keypoints supported");
 
         // Extract or synthesize per-cell objective vectors.
         int dim_c = 1;
@@ -134,17 +141,20 @@ class GridMOAStar {
                 }
             }
         } else {
-            assert(static_cast<int>(problem.cell_costs.size()) == rows);
+            detail::require(static_cast<int>(problem.cell_costs.size()) == rows,
+                            "GridMOAStar::solve: cell_costs row count mismatch");
             dim_c = static_cast<int>(problem.cell_costs[problem.start.row][problem.start.col].size());
-            assert(dim_c > 0);
+            detail::require(dim_c > 0, "GridMOAStar::solve: objective dimension must be > 0");
             for (int r = 0; r < rows; ++r) {
-                assert(static_cast<int>(problem.cell_costs[r].size()) == cols);
+                detail::require(static_cast<int>(problem.cell_costs[r].size()) == cols,
+                                "GridMOAStar::solve: cell_costs column count mismatch");
                 for (int c = 0; c < cols; ++c) {
                     if (problem.passable[r][c]) {
-                        assert(static_cast<int>(problem.cell_costs[r][c].size()) == dim_c);
+                        detail::require(static_cast<int>(problem.cell_costs[r][c].size()) == dim_c,
+                                        "GridMOAStar::solve: inconsistent objective vector size");
                         for (double v : problem.cell_costs[r][c]) {
-                            assert(v >= 0.0);
-                            (void)v;
+                            detail::require(v >= 0.0,
+                                            "GridMOAStar::solve: cell_costs must be non-negative");
                         }
                         cost_grid[r][c] = problem.cell_costs[r][c];
                     }

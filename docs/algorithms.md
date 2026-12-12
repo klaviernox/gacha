@@ -10,8 +10,8 @@ All headers live under `include/gene_gym/` and require only the C++17 standard l
   - Integer vectors: `solve_discrete(dimension, min_val, max_val, eval, [is_better,] config)`
   - Permutations: `solve_permutation(n, eval, [is_better,] config)`
 - **Default minimization**: `is_better` is optional on all discrete/permutation convenience wrappers (`std::less<>` by default; pass `std::greater<>{}` to maximize).
-- **Single-objective result type** ([utilities/result.hpp](file:///c:/Users/LZY/workspace/gene-gym/include/gene_gym/utilities/result.hpp)): every single-objective solver returns `OptimizationResult<Solution, Score>` with uniform fields:
-  `best_score`, `best_solution`, `converged_step`, `total_steps`, and `history`.
+- **Single-objective result type** ([utilities/result.hpp](file:///c:/Users/LZY/workspace/gene-gym/include/gene_gym/utilities/result.hpp)): every single-objective solver returns `OptimizationResult<Solution, Score>` with uniform fields: `best_score`, `best_solution`, `converged_step`, `total_steps`, and `history`.
+- **Domain-agnostic metaheuristics**: every algorithm in `include/gene_gym/metaheuristics/` is decoupled from problem-specific schemas (graph adjacency matrices, TSP layouts, etc.) and validates preconditions at entry with `std::invalid_argument` even in Release builds.
 
 ## Exact Graph Search (`include/gene_gym/search/`)
 
@@ -29,10 +29,10 @@ All headers live under `include/gene_gym/` and require only the C++17 standard l
 | `metaheuristics/coeas.hpp` | `COEAS::solve`, `solve_discrete`, `solve_permutation` | Dual-population Cooperative EA ($P_C$ strict + $P_D$ relaxed helper + elite archive $EA$, scalar fitness maximization) |
 | `metaheuristics/de.hpp` | `DifferentialEvolution::solve_continuous` | Continuous minimization (`DEStrategy::Rand1Bin` and `DEStrategy::Best1Bin`) with `ContinuousBounds` |
 | `metaheuristics/woa.hpp` | `WhaleOptimization::solve_continuous`, `solve_discrete`, `HybridGAWOA::solve_discrete` | Continuous/discrete Whale Optimization and hybrid GA+WOA (`HGWA`) switching on stagnation |
-| `metaheuristics/pso.hpp` | `ContinuousPSO::solve_continuous`, `BinaryMaxCutPSO::solve`, `HybridMaxCutPSO::solve` | Continuous PSO with `ContinuousBounds`, binary Max-Cut PSO, and hybrid PSO+SA refinement |
+| `metaheuristics/pso.hpp` | `ParticleSwarm::solve_continuous`, `ParticleSwarm::solve_discrete`, `HybridPSOSA::solve_discrete` | Domain-agnostic continuous & discrete PSO, plus hybrid PSO+SA discrete refinement |
 | `metaheuristics/sa.hpp` | `SimulatedAnnealing::solve`, `solve_continuous`, `solve_discrete`, `solve_permutation` | Generic & out-of-the-box Simulated Annealing with 5 cooling schedules |
 | `metaheuristics/tabu.hpp` | `TabuSearch::solve`, `solve_discrete`, `solve_permutation` | Generic & out-of-the-box Tabu Search (`tabu_tenure`) with aspiration criterion |
-| `metaheuristics/aco.hpp` | `AntColonyTSP::solve`, `nearest_neighbor_tsp` | Ant System TSP solver (with `patience` early stop) and nearest-neighbor greedy baseline |
+| `metaheuristics/aco.hpp` | `AntColony::solve_permutation`, `AntColony::heuristic_from_costs` | Domain-agnostic Rank-Based Ant System for arbitrary permutation optimization (optional edge heuristic matrix) |
 
 ## Utilities (`include/gene_gym/utilities/`)
 
@@ -45,6 +45,7 @@ All headers live under `include/gene_gym/` and require only the C++17 standard l
 | `utilities/graph_generator.hpp` | `graph::random_tree`, `random_graph`, `complete_graph`, `sparse_graph`, `bipartite_graph`, `weighted_complete_graph` | Deterministic seeded graph and TSP distance matrix generators |
 | `utilities/operators.hpp` | `detail::{sbx_crossover, polynomial_mutation, random_discrete, mutate_discrete, random_permutation, order_crossover, mutate_permutation, apply_2opt}` | Shared continuous, discrete, and permutation operators reused across solvers |
 | `utilities/pareto.hpp` | `pareto::ParetoMap`, `strictly_dominates`, `weakly_dominates`, `filter_nondominated` | Arbitrary-dimension minimization Pareto front container and dominance helpers |
+| `utilities/validation.hpp` | `detail::require` | Release-active precondition checks throwing `std::invalid_argument` |
 
 ## Convergence History
 

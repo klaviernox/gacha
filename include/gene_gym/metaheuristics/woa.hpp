@@ -3,6 +3,7 @@
 #include "../utilities/bounds.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
+#include "../utilities/validation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -150,8 +151,11 @@ class WhaleOptimization {
         double init_high,
         EvalFn &&fitness,
         const WOAConfig &config = {}) {
-        assert(dimension > 0);
-        assert(config.population_size > 1 && config.max_epochs > 0);
+        detail::require(dimension > 0, "WhaleOptimization::solve_continuous: dimension must be > 0");
+        detail::require(init_low < init_high,
+                        "WhaleOptimization::solve_continuous: init_low must be < init_high");
+        detail::require(config.population_size > 1 && config.max_epochs > 0,
+                        "WhaleOptimization: population_size must be > 1 and max_epochs > 0");
 
         std::mt19937 rng(config.seed);
         std::uniform_real_distribution<double> pos_dist(init_low, init_high);
@@ -281,9 +285,11 @@ class WhaleOptimization {
                                EvalFn &&evaluate,
                                BetterFn &&is_better,
                                const WOAConfig &config = {}) {
-        assert(dimension > 0);
-        assert(min_val <= max_val);
-        assert(config.population_size > 1 && config.max_epochs > 0);
+        detail::require(dimension > 0, "WhaleOptimization::solve_discrete: dimension must be > 0");
+        detail::require(min_val <= max_val,
+                        "WhaleOptimization::solve_discrete: min_val must be <= max_val");
+        detail::require(config.population_size > 1 && config.max_epochs > 0,
+                        "WhaleOptimization: population_size must be > 1 and max_epochs > 0");
 
         using ActualScore = std::conditional_t<
             std::is_void_v<Score>,
@@ -375,9 +381,11 @@ class HybridGAWOA {
                                EvalFn &&evaluate,
                                BetterFn &&is_better,
                                const HybridGAWOAConfig &config = {}) {
-        assert(dimension > 0);
-        assert(min_val <= max_val);
-        assert(config.population_size > 1 && config.max_epochs > 0);
+        detail::require(dimension > 0, "HybridGAWOA::solve_discrete: dimension must be > 0");
+        detail::require(min_val <= max_val,
+                        "HybridGAWOA::solve_discrete: min_val must be <= max_val");
+        detail::require(config.population_size > 1 && config.max_epochs > 0,
+                        "HybridGAWOA: population_size must be > 1 and max_epochs > 0");
 
         using ActualScore = std::conditional_t<
             std::is_void_v<Score>,
@@ -386,8 +394,6 @@ class HybridGAWOA {
         using Individual = detail::DiscreteIndividual<ActualScore>;
 
         std::mt19937 rng(config.seed);
-        std::uniform_int_distribution<int> val_dist(min_val, max_val);
-        std::uniform_int_distribution<int> idx_dist(0, dimension - 1);
         std::uniform_int_distribution<int> pop_dist(0, config.population_size - 1);
         std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
 
@@ -421,16 +427,11 @@ class HybridGAWOA {
                     std::vector<int> child = population[i].genome;
                     if (unit_dist(rng) < config.crossover_rate) {
                         const int mate = pop_dist(rng);
-                        const int cut = idx_dist(rng);
-                        for (int j = cut; j < dimension; ++j) {
-                            child[j] = population[mate].genome[j];
-                        }
+                        child = detail::discrete_single_point_crossover(
+                            child, population[mate].genome, rng);
                     }
                     if (unit_dist(rng) < config.mutation_rate) {
-                        child[idx_dist(rng)] = val_dist(rng);
-                    }
-                    for (int &x : child) {
-                        x = std::clamp(x, min_val, max_val);
+                        child = detail::mutate_discrete(child, min_val, max_val, rng);
                     }
                     ActualScore s = evaluate(child);
                     combined.push_back(Individual{std::move(child), s});
