@@ -59,6 +59,30 @@ if(GENE_GYM_BUILD_TESTS)
     add_executable(gene_gym_tests tests/test_all.cpp)
     target_link_libraries(gene_gym_tests PRIVATE gene_gym::gene_gym)
     add_test(NAME gene_gym_tests COMMAND gene_gym_tests)
+
+    # Verify every public header compiles standalone (twice for include-guard safety)
+    # and links together cleanly across independent translation units (ODR check).
+    file(GLOB_RECURSE GENE_GYM_PUBLIC_HEADERS CONFIGURE_DEPENDS
+        RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/gene_gym/*.hpp"
+    )
+    list(SORT GENE_GYM_PUBLIC_HEADERS)
+
+    set(GENE_GYM_HEADER_CHECK_SOURCES
+        "${CMAKE_CURRENT_BINARY_DIR}/header_checks/main.cpp"
+    )
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/header_checks/main.cpp" "int main() { return 0; }\n")
+
+    foreach(hdr IN LISTS GENE_GYM_PUBLIC_HEADERS)
+        string(REGEX REPLACE "[^A-Za-z0-9_]" "_" hdr_id "${hdr}")
+        set(chk_file "${CMAKE_CURRENT_BINARY_DIR}/header_checks/check_${hdr_id}.cpp")
+        file(WRITE "${chk_file}" "#include \"${hdr}\"\n#include \"${hdr}\"\n")
+        list(APPEND GENE_GYM_HEADER_CHECK_SOURCES "${chk_file}")
+    endforeach()
+
+    add_executable(gene_gym_header_checks ${GENE_GYM_HEADER_CHECK_SOURCES})
+    target_link_libraries(gene_gym_header_checks PRIVATE gene_gym::gene_gym)
+    add_test(NAME gene_gym_header_checks COMMAND gene_gym_header_checks)
 endif()
 
 if(GENE_GYM_INSTALL)

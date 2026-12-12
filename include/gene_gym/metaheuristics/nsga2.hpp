@@ -6,7 +6,6 @@
 #include "../utilities/validation.hpp"
 
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -182,7 +181,7 @@ class NSGA2 {
         for (int i = 0; i < config.population_size; ++i) {
             Genome g = init_genome(rng);
             pareto::CostVector obj = evaluate_objectives(g);
-            assert(!obj.empty());
+            detail::require(!obj.empty(), "NSGA2::solve: objective vector must not be empty");
             population.push_back(Individual{std::move(g), std::move(obj), 0, 0.0});
         }
 

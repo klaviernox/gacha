@@ -4,7 +4,6 @@
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
 
-#include <cassert>
 #include <cstdint>
 #include <limits>
 #include <random>

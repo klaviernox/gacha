@@ -5,7 +5,7 @@
 #include "../utilities/validation.hpp"
 
 #include <algorithm>
-#include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <random>

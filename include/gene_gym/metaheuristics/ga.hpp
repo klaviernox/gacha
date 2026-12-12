@@ -6,7 +6,6 @@
 #include "../utilities/validation.hpp"
 
 #include <algorithm>
-#include <cassert>
 #include <cstdint>
 #include <functional>
 #include <numeric>
