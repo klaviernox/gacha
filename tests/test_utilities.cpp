@@ -7,6 +7,7 @@
 #include "gene_gym/utilities/svg.hpp"
 #include "test_common.hpp"
 
+#include <array>
 #include <cmath>
 #include <random>
 #include <string>
@@ -100,12 +101,12 @@ void test_graph_generators() {
 }
 
 void test_bounds_benchmarks_and_pareto() {
-    GGYM_CHECK(std::abs(gene_gym::benchmarks::sphere({0.0, 0.0, 0.0})) < 1e-12);
-    GGYM_CHECK(std::abs(gene_gym::benchmarks::rastrigin({0.0, 0.0, 0.0})) < 1e-12);
-    GGYM_CHECK(std::abs(gene_gym::benchmarks::rosenbrock({1.0, 1.0, 1.0})) < 1e-12);
-    GGYM_CHECK(std::abs(gene_gym::benchmarks::ackley({0.0, 0.0, 0.0})) < 1e-12);
-    const auto z0 = gene_gym::benchmarks::zdt1({0.0, 0.0, 0.0});
-    const auto z1 = gene_gym::benchmarks::zdt1({1.0, 0.0, 0.0});
+    GGYM_CHECK(std::abs(gene_gym::benchmarks::sphere(std::array{0.0, 0.0, 0.0})) < 1e-12);
+    GGYM_CHECK(std::abs(gene_gym::benchmarks::rastrigin(std::array{0.0, 0.0, 0.0})) < 1e-12);
+    GGYM_CHECK(std::abs(gene_gym::benchmarks::rosenbrock(std::array{1.0, 1.0, 1.0})) < 1e-12);
+    GGYM_CHECK(std::abs(gene_gym::benchmarks::ackley(std::array{0.0, 0.0, 0.0})) < 1e-12);
+    const auto z0 = gene_gym::benchmarks::zdt1(std::array{0.0, 0.0, 0.0});
+    const auto z1 = gene_gym::benchmarks::zdt1(std::array{1.0, 0.0, 0.0});
     GGYM_CHECK(std::abs(z0[0]) < 1e-12 && std::abs(z0[1] - 1.0) < 1e-12);
     GGYM_CHECK(std::abs(z1[0] - 1.0) < 1e-12 && std::abs(z1[1]) < 1e-12);
 
@@ -129,10 +130,12 @@ void test_bounds_benchmarks_and_pareto() {
     GGYM_CHECK(!gene_gym::pareto::strictly_dominates(a, a));
     GGYM_CHECK(gene_gym::pareto::weakly_dominates(a, a));
     GGYM_CHECK(!gene_gym::pareto::strictly_dominates(a, c));
-    auto front = gene_gym::pareto::filter_nondominated({a, b, c, a});
+    const std::vector<gene_gym::pareto::CostVector> pts{a, b, c, a};
+    auto front = gene_gym::pareto::filter_nondominated(pts);
     GGYM_CHECK(front.size() == 2 && front[0] == a && front[1] == c);
 
-    GGYM_CHECK(gene_gym::detail::normalized_hamming_distance({1, 0, 1, 0}, {1, 1, 1, 0}) == 0.25);
+    GGYM_CHECK(gene_gym::detail::normalized_hamming_distance(
+                   std::array{1, 0, 1, 0}, std::array{1, 1, 1, 0}) == 0.25);
 }
 
 void test_svg_rendering() {

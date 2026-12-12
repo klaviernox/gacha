@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../utilities/bounds.hpp"
+#include "../utilities/concepts.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
@@ -118,6 +119,7 @@ void step_discrete_swarm(std::vector<DiscreteParticle<Score>> &particles,
 class ParticleSwarm {
   public:
     template <typename EvalFn>
+        requires concepts::ContinuousObjective<EvalFn>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         double init_low,
@@ -218,6 +220,7 @@ class ParticleSwarm {
      * @brief Bounded continuous PSO minimization using @p bounds for initialization and enforcement.
      */
     template <typename EvalFn>
+        requires concepts::ContinuousObjective<EvalFn>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         const ContinuousBounds &bounds,
@@ -234,8 +237,8 @@ class ParticleSwarm {
      */
     template <typename Score = void,
               typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, PSOConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -296,6 +299,7 @@ class ParticleSwarm {
      * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -322,8 +326,8 @@ class HybridPSOSA {
   public:
     template <typename Score = void,
               typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, HybridPSOSAConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,
@@ -419,6 +423,7 @@ class HybridPSOSA {
      * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_discrete(int dimension,
                                int min_val,
                                int max_val,

@@ -1,13 +1,13 @@
 # gene-gym
 
-A zero-dependency, header-only C++17 library of classic metaheuristic, heuristic, and exact graph search algorithms.
+A zero-dependency, header-only C++23 library of classic metaheuristic, heuristic, and exact graph search algorithms.
 
 ## Highlights
 
 - **Two-Layer Unified API**: Every solver in `metaheuristics/` is domain-agnostic, pairing generic `solve` kernels with zero-boilerplate `solve_continuous`, `solve_discrete`, and `solve_permutation` entry points returning `OptimizationResult<Solution, Score>`
 - **Exact & Multi-Objective Search**: `GridMOAStar` (Tarjan dead-end trimming, corridor contraction, MST keypoint heuristic) and `NSGA2` (fast non-dominated sorting, crowding distance, SBX)
 - **Single-Objective Metaheuristics**: `SimulatedAnnealing`, `GeneticAlgorithm`, `TraceGuidedHLNS`, `COEAS`, `DifferentialEvolution`, `WhaleOptimization` (`HybridGAWOA`), `ParticleSwarm` (`HybridPSOSA`), `TabuSearch`, and `AntColony`
-- **Shared Utilities & Visualization**: Box bounds (`Clamp` / `Reflect`), benchmark suite (`Sphere`, `Rastrigin`, `Rosenbrock`, `Ackley`, `ZDT1`, `ZDT3`), `DisjointSetUnion`, graph generators, `ParetoMap`, zero-dependency C++ `.svg` export (`utilities/svg.hpp`), opt-in `record_history`, and Release-safe `std::invalid_argument` guards
+- **Shared Utilities & Visualization**: C++20/23 `concepts` solver constraints, `std::span` benchmark/bounds APIs, `std::expected` non-throwing `try_solve`, box bounds (`Clamp` / `Reflect`), benchmark suite (`Sphere`, `Rastrigin`, `Rosenbrock`, `Ackley`, `ZDT1`, `ZDT3`), `DisjointSetUnion`, graph generators, `ParetoMap`, zero-dependency C++ `.svg` export (`utilities/svg.hpp`), opt-in `record_history`, and Release-safe `std::invalid_argument` guards
 
 - **WebAssembly Interactive Playground**: Zero-dependency browser lab under `web/` (`GridMOAStar` editor, TSP arena, 2D continuous contour swarm replay, `NSGA2` front animation, Min-Ball, Web Worker progress, and direct `.svg` export) auto-deployed via GitHub Pages
 
@@ -27,7 +27,7 @@ Generated directly by the C++ benchmark executables (`--svg`, zero Python/matplo
 
 ## Quick Start
 
-Requires a C++17 compiler and CMake (>= 3.16):
+Requires a C++23 compiler and CMake (>= 3.20):
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release

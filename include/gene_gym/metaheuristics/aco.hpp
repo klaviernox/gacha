@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../utilities/concepts.hpp"
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
 
@@ -62,8 +63,8 @@ class AntColony {
 
     template <typename Score = void,
               typename EvalFn,
-              typename BetterFn,
-              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, ACOConfig>, int> = 0>
+              typename BetterFn>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, std::vector<int>>
     static auto solve_permutation(int n,
                                   EvalFn &&evaluate,
                                   BetterFn &&is_better,
@@ -239,6 +240,7 @@ class AntColony {
      * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
      */
     template <typename EvalFn>
+        requires concepts::Evaluator<EvalFn, std::vector<int>>
     static auto solve_permutation(int n,
                                   EvalFn &&evaluate,
                                   const ACOConfig &config = {},

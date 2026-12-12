@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../utilities/concepts.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/result.hpp"
 #include "../utilities/validation.hpp"
@@ -267,6 +268,12 @@ class COEAS {
               typename DistFn,
               typename CrossoverFn,
               typename MutateFn>
+        requires concepts::RngInitializer<InitFn, Genome> &&
+                 concepts::Evaluator<EvalOrigFn, Genome> &&
+                 concepts::Evaluator<EvalHelpFn, Genome> &&
+                 concepts::DistanceMetric<DistFn, Genome> &&
+                 concepts::CrossoverOperator<CrossoverFn, Genome> &&
+                 concepts::MutationOperator<MutateFn, Genome>
     static OptimizationResult<Genome, double> solve(InitFn &&init_genome,
                                      EvalOrigFn &&evaluate_original,
                                      EvalHelpFn &&evaluate_helper,

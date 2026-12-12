@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <compare>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -24,13 +25,7 @@ struct GridCoord {
     int row = 0;
     int col = 0;
 
-    bool operator==(const GridCoord &other) const noexcept {
-        return row == other.row && col == other.col;
-    }
-    bool operator!=(const GridCoord &other) const noexcept { return !(*this == other); }
-    bool operator<(const GridCoord &other) const noexcept {
-        return std::tie(row, col) < std::tie(other.row, other.col);
-    }
+    auto operator<=>(const GridCoord &other) const noexcept = default;
 };
 
 /**

@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <numeric>
 #include <random>
+#include <ranges>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -27,12 +29,12 @@ inline std::vector<int> random_discrete(int dimension, int min_val, int max_val,
 /**
  * @brief Single-point crossover for integer vectors of equal length.
  */
-inline std::vector<int> discrete_single_point_crossover(const std::vector<int> &a,
-                                                        const std::vector<int> &b,
-                                                        std::mt19937 &rng) {
+[[nodiscard]] inline std::vector<int> discrete_single_point_crossover(std::span<const int> a,
+                                                                      std::span<const int> b,
+                                                                      std::mt19937 &rng) {
     const int dim = static_cast<int>(a.size());
     assert(dim > 0 && static_cast<int>(b.size()) == dim);
-    std::vector<int> child = a;
+    std::vector<int> child(a.begin(), a.end());
     std::uniform_int_distribution<int> cut_dist(0, dim - 1);
     const int cut = cut_dist(rng);
     for (int i = cut; i < dim; ++i) {
@@ -44,13 +46,13 @@ inline std::vector<int> discrete_single_point_crossover(const std::vector<int> &
 /**
  * @brief Mutates one coordinate of an integer vector within [min_val, max_val].
  */
-inline std::vector<int> mutate_discrete(const std::vector<int> &genome,
-                                        int min_val,
-                                        int max_val,
-                                        std::mt19937 &rng) {
+[[nodiscard]] inline std::vector<int> mutate_discrete(std::span<const int> genome,
+                                                      int min_val,
+                                                      int max_val,
+                                                      std::mt19937 &rng) {
     const int dim = static_cast<int>(genome.size());
     assert(dim > 0 && min_val <= max_val);
-    std::vector<int> next = genome;
+    std::vector<int> next(genome.begin(), genome.end());
     if (min_val == max_val) {
         return next;
     }
@@ -68,36 +70,33 @@ inline std::vector<int> mutate_discrete(const std::vector<int> &genome,
 /**
  * @brief Normalized Hamming distance in [0, 1] between equal-length integer vectors.
  */
-inline double normalized_hamming_distance(const std::vector<int> &a, const std::vector<int> &b) {
+[[nodiscard]] inline double normalized_hamming_distance(std::span<const int> a, std::span<const int> b) {
     assert(a.size() == b.size() && !a.empty());
-    int diff = 0;
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        if (a[i] != b[i]) {
-            ++diff;
-        }
-    }
+    const auto diff = std::ranges::count_if(std::views::zip(a, b), [](const auto &pair) {
+        return std::get<0>(pair) != std::get<1>(pair);
+    });
     return static_cast<double>(diff) / static_cast<double>(a.size());
 }
 
 /**
  * @brief Generates a random permutation over {0, ..., n - 1}.
  */
-inline std::vector<int> random_permutation(int n, std::mt19937 &rng) {
+[[nodiscard]] inline std::vector<int> random_permutation(int n, std::mt19937 &rng) {
     assert(n > 0);
     std::vector<int> perm(n);
     std::iota(perm.begin(), perm.end(), 0);
-    std::shuffle(perm.begin(), perm.end(), rng);
+    std::ranges::shuffle(perm, rng);
     return perm;
 }
 
 /**
  * @brief Applies a 2-opt subsegment reversal on indices [i, j] (inclusive).
  */
-inline std::vector<int> apply_2opt(const std::vector<int> &perm, int i, int j) {
+[[nodiscard]] inline std::vector<int> apply_2opt(std::span<const int> perm, int i, int j) {
     if (i > j) {
         std::swap(i, j);
     }
-    std::vector<int> next = perm;
+    std::vector<int> next(perm.begin(), perm.end());
     std::reverse(next.begin() + i, next.begin() + j + 1);
     return next;
 }
@@ -105,12 +104,12 @@ inline std::vector<int> apply_2opt(const std::vector<int> &perm, int i, int j) {
 /**
  * @brief Order Crossover (OX1) for permutation genomes over {0, ..., n - 1}.
  */
-inline std::vector<int> order_crossover(const std::vector<int> &a,
-                                        const std::vector<int> &b,
-                                        std::mt19937 &rng) {
+[[nodiscard]] inline std::vector<int> order_crossover(std::span<const int> a,
+                                                      std::span<const int> b,
+                                                      std::mt19937 &rng) {
     const int n = static_cast<int>(a.size());
     if (n <= 2) {
-        return a;
+        return std::vector<int>(a.begin(), a.end());
     }
     std::uniform_int_distribution<int> pos_dist(0, n - 1);
     int l = pos_dist(rng);
@@ -141,9 +140,9 @@ inline std::vector<int> order_crossover(const std::vector<int> &a,
 /**
  * @brief Permutation mutation: randomly applies swap or subsegment reversal (2-opt).
  */
-inline std::vector<int> mutate_permutation(const std::vector<int> &perm, std::mt19937 &rng) {
+[[nodiscard]] inline std::vector<int> mutate_permutation(std::span<const int> perm, std::mt19937 &rng) {
     const int n = static_cast<int>(perm.size());
-    std::vector<int> next = perm;
+    std::vector<int> next(perm.begin(), perm.end());
     if (n < 2) {
         return next;
     }
@@ -168,12 +167,12 @@ inline std::vector<int> mutate_permutation(const std::vector<int> &perm, std::mt
 /**
  * @brief Simulated Binary Crossover (SBX) for real-coded vectors in [low, high].
  */
-inline std::vector<double> sbx_crossover(const std::vector<double> &p1,
-                                         const std::vector<double> &p2,
-                                         double low,
-                                         double high,
-                                         double eta_c,
-                                         std::mt19937 &rng) {
+[[nodiscard]] inline std::vector<double> sbx_crossover(std::span<const double> p1,
+                                                       std::span<const double> p2,
+                                                       double low,
+                                                       double high,
+                                                       double eta_c,
+                                                       std::mt19937 &rng) {
     const std::size_t dim = p1.size();
     std::vector<double> child(dim);
     std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
@@ -211,14 +210,14 @@ inline std::vector<double> sbx_crossover(const std::vector<double> &p1,
 /**
  * @brief Bounded Polynomial Mutation for real-coded vectors in [low, high].
  */
-inline std::vector<double> polynomial_mutation(const std::vector<double> &parent,
-                                               double low,
-                                               double high,
-                                               double prob_per_var,
-                                               double eta_m,
-                                               std::mt19937 &rng) {
+[[nodiscard]] inline std::vector<double> polynomial_mutation(std::span<const double> parent,
+                                                             double low,
+                                                             double high,
+                                                             double prob_per_var,
+                                                             double eta_m,
+                                                             std::mt19937 &rng) {
     const std::size_t dim = parent.size();
-    std::vector<double> child = parent;
+    std::vector<double> child(parent.begin(), parent.end());
     const double span = high - low;
     if (span <= 0.0) {
         return child;

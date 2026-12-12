@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../utilities/bounds.hpp"
+#include "../utilities/concepts.hpp"
 #include "../utilities/operators.hpp"
 #include "../utilities/pareto.hpp"
 #include "../utilities/validation.hpp"
@@ -162,6 +163,11 @@ class NSGA2 {
               typename EvalFn,
               typename CrossoverFn,
               typename MutateFn>
+        requires concepts::RngInitializer<InitFn, Genome> &&
+                 std::invocable<EvalFn &, const Genome &> &&
+                 std::convertible_to<std::invoke_result_t<EvalFn &, const Genome &>, pareto::CostVector> &&
+                 concepts::CrossoverOperator<CrossoverFn, Genome> &&
+                 concepts::MutationOperator<MutateFn, Genome>
     static NSGA2Result<Genome> solve(InitFn &&init_genome,
                                      EvalFn &&evaluate_objectives,
                                      CrossoverFn &&crossover,
@@ -290,6 +296,7 @@ class NSGA2 {
      * @brief Real-coded NSGA-II using SBX crossover and polynomial mutation in [low, high]^dim.
      */
     template <typename EvalFn>
+        requires concepts::MultiObjectiveObjective<EvalFn>
     static NSGA2Result<std::vector<double>> solve_continuous(int dimension,
                                                              double low,
                                                              double high,
@@ -338,6 +345,7 @@ class NSGA2 {
      * @brief Bounded continuous NSGA-II using @p bounds for initialization and repair.
      */
     template <typename EvalFn>
+        requires concepts::MultiObjectiveObjective<EvalFn>
     static NSGA2Result<std::vector<double>> solve_continuous(int dimension,
                                                              const ContinuousBounds &bounds,
                                                              EvalFn &&evaluate_objectives,
@@ -352,6 +360,8 @@ class NSGA2 {
      * @brief Multi-objective permutation NSGA-II over {0, ..., n - 1} using OX1 + swap/2-opt.
      */
     template <typename EvalFn>
+        requires std::invocable<EvalFn &, const std::vector<int> &> &&
+                 std::convertible_to<std::invoke_result_t<EvalFn &, const std::vector<int> &>, pareto::CostVector>
     static NSGA2Result<std::vector<int>> solve_permutation(int n,
                                                            EvalFn &&evaluate_objectives,
                                                            const NSGA2Config &config = {}) {
@@ -377,6 +387,8 @@ class NSGA2 {
      * @brief Multi-objective discrete integer-vector NSGA-II over [min_val, max_val]^dim.
      */
     template <typename EvalFn>
+        requires std::invocable<EvalFn &, const std::vector<int> &> &&
+                 std::convertible_to<std::invoke_result_t<EvalFn &, const std::vector<int> &>, pareto::CostVector>
     static NSGA2Result<std::vector<int>> solve_discrete(int dimension,
                                                         int min_val,
                                                         int max_val,
