@@ -1,3 +1,4 @@
+#include "gene_gym/coeas.hpp"
 #include "gene_gym/ga.hpp"
 #include "gene_gym/woa.hpp"
 
@@ -118,6 +119,33 @@ int evaluate_schedule(const SchedulingInstance &inst, const std::vector<int> &sc
     return max_delay;
 }
 
+// Relaxed helper objective: ignores LEO/executor mutual-exclusion conflicts (same as COEAS calc_fitness_h).
+int evaluate_schedule_relaxed(const SchedulingInstance &inst, const std::vector<int> &schedule) {
+    int max_delay = 0;
+    const int task_count = static_cast<int>(inst.tasks.size());
+    for (int idx = 0; idx < task_count; ++idx) {
+        const auto &task = inst.tasks[idx];
+        const int leo = task.leo_index;
+        const int exec = schedule[idx];
+        const int needed_slots =
+            std::max(1, static_cast<int>(task.data_amount * inst.coef[leo][exec]));
+
+        int finished_delay = inst.max_slot + 1;
+        int slots = 0;
+        for (int t = task.start_time; t < inst.max_slot; ++t) {
+            if (inst.accessible[leo][exec][t] == 1) {
+                ++slots;
+                if (slots >= needed_slots) {
+                    finished_delay = t - task.start_time + 1;
+                    break;
+                }
+            }
+        }
+        max_delay = std::max(max_delay, finished_delay);
+    }
+    return max_delay;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -132,12 +160,12 @@ int main(int argc, char **argv) {
         }
     }
 
-    std::cout << "Satellite-Relay Task Scheduling Demo (GA vs WOA vs Hybrid GA+WOA)\n";
-    std::cout << std::left << std::setw(8) << "Tasks" << std::setw(8) << "Execs" << std::setw(11)
-              << "GA Delay" << std::setw(11) << "WOA Delay" << std::setw(12) << "HGWA Delay"
-              << std::setw(9) << "GA(ms)" << std::setw(9) << "WOA(ms)" << std::setw(10)
-              << "HGWA(ms)" << "\n";
-    std::cout << std::string(78, '-') << "\n";
+    std::cout << "Satellite-Relay Task Scheduling Demo (GA vs WOA vs HGWA vs COEAS)\n";
+    std::cout << std::left << std::setw(7) << "Tasks" << std::setw(7) << "Execs" << std::setw(10)
+              << "GA" << std::setw(10) << "WOA" << std::setw(10) << "HGWA" << std::setw(10)
+              << "COEAS" << std::setw(9) << "GA(ms)" << std::setw(9) << "WOA(ms)" << std::setw(10)
+              << "HGWA(ms)" << std::setw(10) << "COEAS(ms)" << "\n";
+    std::cout << std::string(92, '-') << "\n";
 
     std::mt19937 rng(seed);
     for (int task_count = 20; task_count <= 50; task_count += 5) {
@@ -187,10 +215,33 @@ int main(int argc, char **argv) {
         auto t6 = std::chrono::steady_clock::now();
         const auto hgwa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
 
-        std::cout << std::left << std::setw(8) << task_count << std::setw(8) << inst.executor_count
-                  << std::setw(11) << ga_res.best_score << std::setw(11) << woa_res.best_score
-                  << std::setw(12) << hgwa_res.best_score << std::setw(9) << ga_ms << std::setw(9)
-                  << woa_ms << std::setw(10) << hgwa_ms << "\n";
+        gene_gym::COEASConfig coeas_cfg;
+        coeas_cfg.population_size = 50;
+        coeas_cfg.max_epochs = 150;
+        coeas_cfg.patience = 20;
+        coeas_cfg.seed = rng();
+
+        auto t7 = std::chrono::steady_clock::now();
+        auto coeas_res = gene_gym::COEAS::solve_discrete(
+            task_count,
+            0,
+            inst.executor_count - 1,
+            [&](const std::vector<int> &sched) {
+                return 1.0 / static_cast<double>(std::max(1, evaluate_schedule(inst, sched)));
+            },
+            [&](const std::vector<int> &sched) {
+                return 1.0 / static_cast<double>(std::max(1, evaluate_schedule_relaxed(inst, sched)));
+            },
+            coeas_cfg);
+        auto t8 = std::chrono::steady_clock::now();
+        const auto coeas_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t8 - t7).count();
+        const int coeas_delay = evaluate_schedule(inst, coeas_res.best_genome);
+
+        std::cout << std::left << std::setw(7) << task_count << std::setw(7) << inst.executor_count
+                  << std::setw(10) << ga_res.best_score << std::setw(10) << woa_res.best_score
+                  << std::setw(10) << hgwa_res.best_score << std::setw(10) << coeas_delay
+                  << std::setw(9) << ga_ms << std::setw(9) << woa_ms << std::setw(10) << hgwa_ms
+                  << std::setw(10) << coeas_ms << "\n";
     }
 
     return 0;

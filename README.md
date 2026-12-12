@@ -6,6 +6,8 @@ A header-only C++17 library of classic heuristic and metaheuristic optimization 
 
 - **Genetic Algorithm (`include/gene_gym/ga.hpp`)**
   - Generic $(\mu + \lambda)$ elitist `GeneticAlgorithm::solve` and discrete integer-vector wrapper `solve_discrete`
+- **Dual-Population Cooperative Evolutionary Algorithm (`include/gene_gym/coeas.hpp`)**
+  - `COEAS::solve` and `COEAS::solve_discrete` co-evolving a strict main population, a relaxed helper population, and an elite archive with cross-population knowledge transfer
 - **Whale Optimization & Hybrid GA+WOA (`include/gene_gym/woa.hpp`)**
   - `WhaleOptimization::minimize` (continuous) and `WhaleOptimization::solve_discrete` (discrete integer-vector)
   - `HybridGAWOA::solve_discrete` (HGWA) combining GA evolution with WOA exploration/spiral updates on stagnation
@@ -28,6 +30,7 @@ A header-only C++17 library of classic heuristic and metaheuristic optimization 
 gene-gym/
 ├── include/gene_gym/
 │   ├── aco.hpp               # Ant Colony Optimization (TSP) & nearest-neighbor greedy
+│   ├── coeas.hpp             # Dual-population Cooperative Evolutionary Algorithm (COEAS)
 │   ├── dsu.hpp               # Disjoint Set Union
 │   ├── ga.hpp                # Elitist Genetic Algorithm
 │   ├── graph_generator.hpp   # Random graph & TSP matrix generators
@@ -39,7 +42,7 @@ gene-gym/
 │   ├── min_ball_benchmark.cpp# PSO vs SA (+ 3D ternary search) on Minimum Enclosing Ball
 │   ├── max_cut_benchmark.cpp # Binary PSO vs Hybrid PSO+SA on Max-Cut
 │   ├── knapsack_sa.cpp       # SA vs Exact DP on 0/1 Knapsack
-│   └── scheduling_ga_woa.cpp # GA vs WOA vs Hybrid GA+WOA on synthetic task scheduling
+│   └── scheduling_ga_woa.cpp # GA vs WOA vs HGWA vs COEAS on synthetic task scheduling
 ├── tests/
 │   └── test_all.cpp          # Unit tests for all algorithms and utilities
 ├── scripts/

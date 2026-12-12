@@ -1,4 +1,5 @@
 #include "gene_gym/aco.hpp"
+#include "gene_gym/coeas.hpp"
 #include "gene_gym/dsu.hpp"
 #include "gene_gym/ga.hpp"
 #include "gene_gym/graph_generator.hpp"
@@ -282,6 +283,55 @@ void test_ga_and_woa() {
     GGYM_CHECK(hgwa_res.best_score == 0);
 }
 
+void test_coeas() {
+    // Constrained 0/1 Knapsack: capacity = 15, optimal subset {0, 1, 2} => value 27, weight 15
+    const std::vector<int> weights = {4, 5, 6, 8, 7, 3};
+    const std::vector<int> values = {8, 9, 10, 11, 9, 4};
+    constexpr int capacity = 15;
+
+    gene_gym::COEASConfig cfg;
+    cfg.population_size = 40;
+    cfg.max_epochs = 120;
+    cfg.patience = 25;
+    cfg.seed = 42;
+
+    auto res = gene_gym::COEAS::solve_discrete(
+        static_cast<int>(weights.size()),
+        0,
+        1,
+        [&](const std::vector<int> &pick) {
+            int w = 0, v = 0;
+            for (std::size_t i = 0; i < weights.size(); ++i) {
+                if (pick[i]) {
+                    w += weights[i];
+                    v += values[i];
+                }
+            }
+            return (w <= capacity) ? static_cast<double>(v) : 0.01;
+        },
+        [&](const std::vector<int> &pick) {
+            int w = 0, v = 0;
+            for (std::size_t i = 0; i < weights.size(); ++i) {
+                if (pick[i]) {
+                    w += weights[i];
+                    v += values[i];
+                }
+            }
+            const int excess = std::max(0, w - capacity);
+            return std::max(0.1, static_cast<double>(v) - 1.5 * static_cast<double>(excess));
+        },
+        cfg);
+
+    GGYM_CHECK(res.best_fitness == 27.0);
+    int used_w = 0;
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+        if (res.best_genome[i]) {
+            used_w += weights[i];
+        }
+    }
+    GGYM_CHECK(used_w <= capacity);
+}
+
 } // namespace
 
 int main() {
@@ -292,6 +342,7 @@ int main() {
     test_continuous_pso();
     test_max_cut_pso();
     test_ga_and_woa();
+    test_coeas();
     std::cout << "All gene-gym tests passed!\n";
     return 0;
 }
