@@ -1,10 +1,14 @@
 #pragma once
 
+#include "../utilities/operators.hpp"
+
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <functional>
 #include <numeric>
 #include <random>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -28,73 +32,6 @@ struct GAResult {
     int total_epochs = 0;
     std::vector<Score> history{};
 };
-
-namespace detail {
-
-/**
- * @brief Order Crossover (OX1) for permutation genomes over {0, ..., n-1}.
- */
-inline std::vector<int> order_crossover(const std::vector<int> &a,
-                                        const std::vector<int> &b,
-                                        std::mt19937 &rng) {
-    const int n = static_cast<int>(a.size());
-    if (n <= 2) {
-        return a;
-    }
-    std::uniform_int_distribution<int> pos_dist(0, n - 1);
-    int l = pos_dist(rng);
-    int r = pos_dist(rng);
-    if (l > r) {
-        std::swap(l, r);
-    }
-
-    std::vector<int> child(n, -1);
-    std::vector<bool> used(n, false);
-    for (int i = l; i <= r; ++i) {
-        child[i] = a[i];
-        used[a[i]] = true;
-    }
-
-    int write_pos = (r + 1) % n;
-    for (int k = 0; k < n; ++k) {
-        const int gene = b[(r + 1 + k) % n];
-        if (!used[gene]) {
-            child[write_pos] = gene;
-            used[gene] = true;
-            write_pos = (write_pos + 1) % n;
-        }
-    }
-    return child;
-}
-
-/**
- * @brief Permutation mutation: randomly applies swap or subsegment reversal (2-opt).
- */
-inline std::vector<int> mutate_permutation(const std::vector<int> &perm, std::mt19937 &rng) {
-    const int n = static_cast<int>(perm.size());
-    std::vector<int> next = perm;
-    if (n < 2) {
-        return next;
-    }
-    std::uniform_int_distribution<int> pos_dist(0, n - 1);
-    int i = pos_dist(rng);
-    int j = pos_dist(rng);
-    if (i == j) {
-        j = (i + 1) % n;
-    }
-    if (i > j) {
-        std::swap(i, j);
-    }
-    std::uniform_int_distribution<int> mode_dist(0, 1);
-    if (mode_dist(rng) == 0) {
-        std::swap(next[i], next[j]);
-    } else {
-        std::reverse(next.begin() + i, next.begin() + j + 1);
-    }
-    return next;
-}
-
-} // namespace detail
 
 /**
  * @brief Generic (mu + lambda) Elitist Genetic Algorithm solver.
@@ -197,46 +134,39 @@ class GeneticAlgorithm {
     /**
      * @brief Convenience wrapper for integer-vector genomes with values in [min_val, max_val].
      */
-    template <typename Score, typename EvalFn, typename BetterFn>
-    static GAResult<std::vector<int>, Score> solve_discrete(int dimension,
-                                                            int min_val,
-                                                            int max_val,
-                                                            EvalFn &&evaluate,
-                                                            BetterFn &&is_better,
-                                                            const GAConfig &config = {}) {
+    template <typename Score = void,
+              typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, GAConfig>, int> = 0>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               BetterFn &&is_better,
+                               const GAConfig &config = {}) {
         assert(dimension > 0);
         assert(min_val <= max_val);
 
+        using ActualScore = std::conditional_t<
+            std::is_void_v<Score>,
+            std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
+            Score>;
+
         auto init_fn = [&](std::mt19937 &rng) {
-            std::uniform_int_distribution<int> val_dist(min_val, max_val);
-            std::vector<int> genome(dimension);
-            for (int &x : genome) {
-                x = val_dist(rng);
-            }
-            return genome;
+            return detail::random_discrete(dimension, min_val, max_val, rng);
         };
 
-        auto crossover_fn = [&](const std::vector<int> &a,
-                                const std::vector<int> &b,
-                                std::mt19937 &rng) {
-            std::vector<int> child = a;
-            std::uniform_int_distribution<int> cut_dist(0, dimension - 1);
-            const int cut = cut_dist(rng);
-            for (int i = cut; i < dimension; ++i) {
-                child[i] = b[i];
-            }
-            return child;
+        auto crossover_fn = [](const std::vector<int> &a,
+                               const std::vector<int> &b,
+                               std::mt19937 &rng) {
+            return detail::discrete_single_point_crossover(a, b, rng);
         };
 
         auto mutate_fn = [&](const std::vector<int> &g, std::mt19937 &rng) {
-            std::vector<int> next = g;
-            std::uniform_int_distribution<int> idx_dist(0, dimension - 1);
-            std::uniform_int_distribution<int> val_dist(min_val, max_val);
-            next[idx_dist(rng)] = val_dist(rng);
-            return next;
+            return detail::mutate_discrete(g, min_val, max_val, rng);
         };
 
-        return solve<std::vector<int>, Score>(
+        return solve<std::vector<int>, ActualScore>(
             init_fn,
             std::forward<EvalFn>(evaluate),
             std::forward<BetterFn>(is_better),
@@ -246,21 +176,37 @@ class GeneticAlgorithm {
     }
 
     /**
+     * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               const GAConfig &config = {}) {
+        return solve_discrete<void>(
+            dimension, min_val, max_val, std::forward<EvalFn>(evaluate), std::less<>{}, config);
+    }
+
+    /**
      * @brief Convenience wrapper for permutation genomes over {0, ..., n - 1}.
      */
-    template <typename Score, typename EvalFn, typename BetterFn>
-    static GAResult<std::vector<int>, Score> solve_permutation(int n,
-                                                               EvalFn &&evaluate,
-                                                               BetterFn &&is_better,
-                                                               const GAConfig &config = {}) {
+    template <typename Score = void,
+              typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, GAConfig>, int> = 0>
+    static auto solve_permutation(int n,
+                                  EvalFn &&evaluate,
+                                  BetterFn &&is_better,
+                                  const GAConfig &config = {}) {
         assert(n > 1);
 
-        auto init_fn = [&](std::mt19937 &rng) {
-            std::vector<int> perm(n);
-            std::iota(perm.begin(), perm.end(), 0);
-            std::shuffle(perm.begin(), perm.end(), rng);
-            return perm;
-        };
+        using ActualScore = std::conditional_t<
+            std::is_void_v<Score>,
+            std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
+            Score>;
+
+        auto init_fn = [n](std::mt19937 &rng) { return detail::random_permutation(n, rng); };
 
         auto crossover_fn = [](const std::vector<int> &a,
                                const std::vector<int> &b,
@@ -272,13 +218,21 @@ class GeneticAlgorithm {
             return detail::mutate_permutation(perm, rng);
         };
 
-        return solve<std::vector<int>, Score>(
+        return solve<std::vector<int>, ActualScore>(
             init_fn,
             std::forward<EvalFn>(evaluate),
             std::forward<BetterFn>(is_better),
             crossover_fn,
             mutate_fn,
             config);
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_permutation(int n, EvalFn &&evaluate, const GAConfig &config = {}) {
+        return solve_permutation<void>(n, std::forward<EvalFn>(evaluate), std::less<>{}, config);
     }
 };
 

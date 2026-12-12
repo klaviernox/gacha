@@ -723,6 +723,182 @@ void test_nsga2() {
     GGYM_CHECK(found_a && found_b);
 }
 
+void test_convenience_wrappers() {
+    // 1. SimulatedAnnealing::solve_continuous with bounds
+    gene_gym::SAConfig sa_cont_cfg;
+    sa_cont_cfg.initial_temp = 50.0;
+    sa_cont_cfg.min_temp = 1e-8;
+    sa_cont_cfg.max_iterations = 8000;
+    sa_cont_cfg.bounds = gene_gym::ContinuousBounds::clamp(-5.12, 5.12);
+    sa_cont_cfg.seed = 42;
+    auto sa_cont_res = gene_gym::SimulatedAnnealing::solve_continuous(
+        4, -5.12, 5.12, gene_gym::benchmarks::sphere, sa_cont_cfg, gene_gym::cooling::exponential(0.998));
+    GGYM_CHECK(sa_cont_res.best_score < 1e-2);
+    for (double x : sa_cont_res.best_state) {
+        GGYM_CHECK(x >= -5.12 && x <= 5.12);
+    }
+
+    // 2. SimulatedAnnealing::solve_discrete (default minimize vs maximize)
+    gene_gym::SAConfig sa_disc_cfg;
+    sa_disc_cfg.initial_temp = 50.0;
+    sa_disc_cfg.min_temp = 1e-5;
+    sa_disc_cfg.max_iterations = 2000;
+    sa_disc_cfg.seed = 7;
+    auto sa_min_res = gene_gym::SimulatedAnnealing::solve_discrete(
+        5,
+        0,
+        3,
+        [](const std::vector<int> &v) {
+            int sum = 0;
+            for (int x : v) {
+                sum += (x - 2) * (x - 2);
+            }
+            return sum;
+        },
+        sa_disc_cfg);
+    GGYM_CHECK(sa_min_res.best_score == 0);
+
+    auto sa_max_res = gene_gym::SimulatedAnnealing::solve_discrete(
+        5,
+        0,
+        1,
+        [](const std::vector<int> &v) { return std::accumulate(v.begin(), v.end(), 0); },
+        std::greater<>{},
+        sa_disc_cfg);
+    GGYM_CHECK(sa_max_res.best_score == 5);
+
+    // 3. SimulatedAnnealing::solve_permutation & TabuSearch::solve_permutation (6-city cycle = 6)
+    const int n = 6;
+    std::vector<std::vector<int>> dist(n, std::vector<int>(n, 100));
+    for (int i = 0; i < n; ++i) {
+        dist[i][i] = 0;
+        dist[i][(i + 1) % n] = 1;
+        dist[(i + 1) % n][i] = 1;
+    }
+    auto eval_tour = [&](const std::vector<int> &tour) {
+        int len = 0;
+        for (int i = 0; i < n; ++i) {
+            len += dist[tour[i]][tour[(i + 1) % n]];
+        }
+        return len;
+    };
+
+    gene_gym::SAConfig sa_perm_cfg;
+    sa_perm_cfg.initial_temp = 200.0;
+    sa_perm_cfg.min_temp = 1e-6;
+    sa_perm_cfg.max_iterations = 4000;
+    sa_perm_cfg.seed = 42;
+    auto sa_perm_res = gene_gym::SimulatedAnnealing::solve_permutation(n, eval_tour, sa_perm_cfg);
+    GGYM_CHECK(sa_perm_res.best_score == 6);
+
+    gene_gym::TabuConfig tabu_perm_cfg;
+    tabu_perm_cfg.max_iterations = 80;
+    tabu_perm_cfg.patience = 20;
+    tabu_perm_cfg.tabu_tenure = 5;
+    tabu_perm_cfg.seed = 42;
+    auto tabu_perm_res = gene_gym::TabuSearch::solve_permutation(n, eval_tour, tabu_perm_cfg);
+    GGYM_CHECK(tabu_perm_res.best_score == 6);
+
+    // Sampled 2-opt neighborhood path for n > 24
+    gene_gym::TabuConfig tabu_large_cfg;
+    tabu_large_cfg.max_iterations = 20;
+    tabu_large_cfg.neighbor_sample_size = 16;
+    tabu_large_cfg.seed = 7;
+    auto tabu_large = gene_gym::TabuSearch::solve_permutation(
+        28, [](const std::vector<int> &p) { return p.front(); }, tabu_large_cfg);
+    GGYM_CHECK(tabu_large.best_score == 0);
+
+    // 4. TabuSearch::solve_discrete on random bipartite Max-Cut (optimal = total edge count) and multi-value integers
+    std::mt19937 rng(7);
+    auto bip = gene_gym::graph::bipartite_graph(8, rng);
+    int bip_edges = 0;
+    for (const auto &adj : bip) {
+        bip_edges += static_cast<int>(adj.size());
+    }
+    bip_edges /= 2;
+    auto tabu_cut = gene_gym::TabuSearch::solve_discrete(
+        8,
+        0,
+        1,
+        [&](const std::vector<int> &p) { return gene_gym::detail::evaluate_cut(bip, p); },
+        std::greater<>{},
+        tabu_perm_cfg);
+    GGYM_CHECK(tabu_cut.best_score == bip_edges);
+
+    auto tabu_int = gene_gym::TabuSearch::solve_discrete(
+        4,
+        0,
+        3,
+        [](const std::vector<int> &v) {
+            int s = 0;
+            for (int x : v) {
+                s += (x - 3) * (x - 3);
+            }
+            return s;
+        },
+        tabu_perm_cfg);
+    GGYM_CHECK(tabu_int.best_score == 0);
+
+    // 5. Default-minimization shorthands on GA, HLNS, WOA, HGWA (no explicit <Score> or comparator)
+    gene_gym::GAConfig ga_cfg;
+    ga_cfg.population_size = 40;
+    ga_cfg.max_epochs = 120;
+    ga_cfg.seed = 42;
+    GGYM_CHECK(gene_gym::GeneticAlgorithm::solve_permutation(n, eval_tour, ga_cfg).best_score == 6);
+    GGYM_CHECK(gene_gym::GeneticAlgorithm::solve_discrete(
+                   4, 0, 2, [](const std::vector<int> &v) {
+                       return std::accumulate(v.begin(), v.end(), 0);
+                   },
+                   ga_cfg)
+                   .best_score == 0);
+
+    gene_gym::HLNSConfig hlns_cfg;
+    hlns_cfg.population_size = 40;
+    hlns_cfg.max_epochs = 120;
+    hlns_cfg.seed = 42;
+    GGYM_CHECK(gene_gym::TraceGuidedHLNS::solve_permutation(n, eval_tour, hlns_cfg).best_score == 6);
+
+    gene_gym::WOAConfig woa_cfg;
+    woa_cfg.population_size = 30;
+    woa_cfg.max_epochs = 100;
+    woa_cfg.seed = 42;
+    GGYM_CHECK(gene_gym::WhaleOptimization::solve_discrete(
+                   4, 0, 2, [](const std::vector<int> &v) {
+                       return std::accumulate(v.begin(), v.end(), 0);
+                   },
+                   woa_cfg)
+                   .best_score == 0);
+
+    gene_gym::HybridGAWOAConfig hgwa_cfg;
+    hgwa_cfg.population_size = 30;
+    hgwa_cfg.max_epochs = 100;
+    hgwa_cfg.seed = 42;
+    GGYM_CHECK(gene_gym::HybridGAWOA::solve_discrete(
+                   4, 0, 2, [](const std::vector<int> &v) {
+                       return std::accumulate(v.begin(), v.end(), 0);
+                   },
+                   hgwa_cfg)
+                   .best_score == 0);
+
+    // 6. NSGA2::solve_discrete on bi-objective binary trade-off (min sum(x), min sum(1 - x))
+    gene_gym::NSGA2Config nsga_cfg;
+    nsga_cfg.population_size = 40;
+    nsga_cfg.max_epochs = 60;
+    nsga_cfg.seed = 42;
+    auto nsga_disc = gene_gym::NSGA2::solve_discrete(
+        5,
+        0,
+        1,
+        [](const std::vector<int> &v) -> gene_gym::pareto::CostVector {
+            int ones = std::accumulate(v.begin(), v.end(), 0);
+            return {static_cast<double>(ones), static_cast<double>(5 - ones)};
+        },
+        nsga_cfg);
+    GGYM_CHECK(nsga_disc.pareto_front.size() >= 6);
+    GGYM_CHECK(nsga_disc.pareto_front.front().objectives[0] == 0.0);
+    GGYM_CHECK(nsga_disc.pareto_front.back().objectives[1] == 0.0);
+}
+
 } // namespace
 
 int main() {
@@ -738,6 +914,7 @@ int main() {
     test_pareto_and_moastar();
     test_bounds_benchmarks_de_tabu_and_history();
     test_nsga2();
+    test_convenience_wrappers();
     std::cout << "All gene-gym tests passed!\n";
     return 0;
 }

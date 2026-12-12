@@ -1,9 +1,15 @@
 #pragma once
 
+#include "../utilities/bounds.hpp"
+#include "../utilities/operators.hpp"
+
+#include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <functional>
 #include <random>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -13,6 +19,8 @@ struct SAConfig {
     double initial_temp = 3000.0;
     double min_temp = 1e-12;
     int max_iterations = 0; // 0 means unlimited (stop by min_temp)
+    double step_scale = 0.25;
+    ContinuousBounds bounds{};
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
@@ -52,7 +60,7 @@ inline Schedule logarithmic(double c = 3000.0) {
 } // namespace cooling
 
 /**
- * @brief Generic Simulated Annealing solver.
+ * @brief Generic Simulated Annealing solver with built-in continuous, discrete, and permutation helpers.
  */
 class SimulatedAnnealing {
   public:
@@ -113,6 +121,160 @@ class SimulatedAnnealing {
         }
 
         return SAResult<State, Score>{best_score, std::move(best_state), iter, std::move(history)};
+    }
+
+    /**
+     * @brief Continuous SA minimization with temperature-scaled Gaussian perturbations and bounds.
+     */
+    template <typename EvalFn>
+    static SAResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        double init_low,
+        double init_high,
+        EvalFn &&fitness,
+        const SAConfig &config = {},
+        const cooling::Schedule &schedule = cooling::exponential()) {
+        assert(dimension > 0);
+        assert(init_low < init_high);
+
+        std::mt19937 init_rng(config.seed ^ 0x9e3779b9U);
+        std::uniform_real_distribution<double> init_dist(init_low, init_high);
+        std::vector<double> initial_state(dimension);
+        for (double &x : initial_state) {
+            x = init_dist(init_rng);
+        }
+        apply_bounds(initial_state, config.bounds);
+
+        const double init_temp = std::max(1e-12, config.initial_temp);
+        const double span = init_high - init_low;
+
+        auto perturb_fn = [&](const std::vector<double> &cur, double temp, std::mt19937 &rng) {
+            std::vector<double> next = cur;
+            const double ratio = std::clamp(temp / init_temp, 1e-8, 1.0);
+            const double sigma = config.step_scale * span * std::sqrt(ratio);
+            std::normal_distribution<double> step_dist(0.0, sigma);
+            std::uniform_int_distribution<int> dim_dist(0, dimension - 1);
+            next[dim_dist(rng)] += step_dist(rng);
+            apply_bounds(next, config.bounds);
+            return next;
+        };
+
+        return solve<std::vector<double>, double>(initial_state,
+                                                  std::forward<EvalFn>(fitness),
+                                                  std::less<double>{},
+                                                  perturb_fn,
+                                                  schedule,
+                                                  config);
+    }
+
+    /**
+     * @brief Convenience wrapper for discrete integer-vector optimization in [min_val, max_val].
+     */
+    template <typename Score = void,
+              typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, SAConfig>, int> = 0>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               BetterFn &&is_better,
+                               const SAConfig &config = {},
+                               const cooling::Schedule &schedule = cooling::exponential()) {
+        assert(dimension > 0 && min_val <= max_val);
+
+        using ActualScore = std::conditional_t<
+            std::is_void_v<Score>,
+            std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
+            Score>;
+
+        std::mt19937 init_rng(config.seed ^ 0x85ebca6bU);
+        const std::vector<int> initial_state =
+            detail::random_discrete(dimension, min_val, max_val, init_rng);
+
+        auto perturb_fn = [min_val, max_val](const std::vector<int> &cur,
+                                             double,
+                                             std::mt19937 &rng) {
+            return detail::mutate_discrete(cur, min_val, max_val, rng);
+        };
+
+        return solve<std::vector<int>, ActualScore>(initial_state,
+                                                    std::forward<EvalFn>(evaluate),
+                                                    std::forward<BetterFn>(is_better),
+                                                    perturb_fn,
+                                                    schedule,
+                                                    config);
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               const SAConfig &config = {},
+                               const cooling::Schedule &schedule = cooling::exponential()) {
+        return solve_discrete<void>(dimension,
+                                    min_val,
+                                    max_val,
+                                    std::forward<EvalFn>(evaluate),
+                                    std::less<>{},
+                                    config,
+                                    schedule);
+    }
+
+    /**
+     * @brief Convenience wrapper for permutation optimization over {0, ..., n - 1}.
+     */
+    template <typename Score = void,
+              typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, SAConfig>, int> = 0>
+    static auto solve_permutation(int n,
+                                  EvalFn &&evaluate,
+                                  BetterFn &&is_better,
+                                  const SAConfig &config = {},
+                                  const cooling::Schedule &schedule = cooling::exponential()) {
+        assert(n > 1);
+
+        using ActualScore = std::conditional_t<
+            std::is_void_v<Score>,
+            std::decay_t<decltype(evaluate(std::declval<const std::vector<int> &>()))>,
+            Score>;
+
+        std::mt19937 init_rng(config.seed ^ 0xc2b2ae35U);
+        const std::vector<int> initial_state = detail::random_permutation(n, init_rng);
+
+        auto perturb_fn = [n](const std::vector<int> &cur, double, std::mt19937 &rng) {
+            std::uniform_int_distribution<int> idx_dist(0, n - 1);
+            int i = idx_dist(rng);
+            int j = idx_dist(rng);
+            if (i == j) {
+                j = (i + 1) % n;
+            }
+            return detail::apply_2opt(cur, i, j);
+        };
+
+        return solve<std::vector<int>, ActualScore>(initial_state,
+                                                    std::forward<EvalFn>(evaluate),
+                                                    std::forward<BetterFn>(is_better),
+                                                    perturb_fn,
+                                                    schedule,
+                                                    config);
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_permutation(int n,
+                                  EvalFn &&evaluate,
+                                  const SAConfig &config = {},
+                                  const cooling::Schedule &schedule = cooling::exponential()) {
+        return solve_permutation<void>(
+            n, std::forward<EvalFn>(evaluate), std::less<>{}, config, schedule);
     }
 };
 

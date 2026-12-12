@@ -10,6 +10,7 @@
 #include "utilities/bounds.hpp"
 #include "utilities/dsu.hpp"
 #include "utilities/graph_generator.hpp"
+#include "utilities/operators.hpp"
 #include "utilities/pareto.hpp"
 
 // Metaheuristics

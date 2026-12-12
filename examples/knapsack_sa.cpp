@@ -52,25 +52,13 @@ int main() {
         return total_v;
     };
 
-    std::vector<int> initial_state(num_items, 0);
     gene_gym::SAConfig cfg;
     cfg.initial_temp = 2000.0;
     cfg.min_temp = 1e-4;
     cfg.seed = 42;
 
-    auto res = gene_gym::SimulatedAnnealing::solve<std::vector<int>, long long>(
-        initial_state,
-        evaluate,
-        [](long long a, long long b) { return a > b; },
-        [&](const std::vector<int> &state, double, std::mt19937 &sa_rng) {
-            std::vector<int> next = state;
-            std::uniform_int_distribution<int> idx_dist(0, num_items - 1);
-            const int idx = idx_dist(sa_rng);
-            next[idx] = 1 - next[idx];
-            return next;
-        },
-        gene_gym::cooling::exponential(0.999),
-        cfg);
+    auto res = gene_gym::SimulatedAnnealing::solve_discrete(
+        num_items, 0, 1, evaluate, std::greater<>{}, cfg, gene_gym::cooling::exponential(0.999));
 
     int used_weight = 0;
     for (int i = 0; i < num_items; ++i) {

@@ -95,36 +95,16 @@ int main(int argc, char **argv) {
         const int dp_opt = (n <= 19) ? exact_dp_tsp(dist) : -1;
         const int greedy_ans = gene_gym::nearest_neighbor_tsp(dist).first;
 
+        auto eval_tour = [&](const std::vector<int> &tour) { return tour_length(dist, tour); };
+
         // Simulated Annealing on TSP
         auto t1 = std::chrono::steady_clock::now();
-        std::vector<int> init_tour(n);
-        std::iota(init_tour.begin(), init_tour.end(), 0);
-        std::shuffle(init_tour.begin(), init_tour.end(), rng);
-
         gene_gym::SAConfig sa_cfg;
         sa_cfg.initial_temp = 3000.0;
         sa_cfg.min_temp = 1e-6;
         sa_cfg.seed = rng();
-
-        auto sa_res = gene_gym::SimulatedAnnealing::solve<std::vector<int>, int>(
-            init_tour,
-            [&](const std::vector<int> &tour) { return tour_length(dist, tour); },
-            [](int a, int b) { return a < b; },
-            [&](const std::vector<int> &tour, double, std::mt19937 &sa_rng) {
-                std::vector<int> next = tour;
-                std::uniform_int_distribution<int> idx_dist(0, n - 1);
-                int a = idx_dist(sa_rng);
-                int b = idx_dist(sa_rng);
-                if (a > b) {
-                    std::swap(a, b);
-                }
-                if (a != b) {
-                    std::reverse(next.begin() + a, next.begin() + b + 1);
-                }
-                return next;
-            },
-            gene_gym::cooling::exponential(0.998),
-            sa_cfg);
+        auto sa_res = gene_gym::SimulatedAnnealing::solve_permutation(
+            n, eval_tour, sa_cfg, gene_gym::cooling::exponential(0.998));
         auto t2 = std::chrono::steady_clock::now();
         const auto sa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
 
@@ -145,11 +125,7 @@ int main(int argc, char **argv) {
         ga_cfg.max_epochs = 200;
         ga_cfg.patience = 25;
         ga_cfg.seed = rng();
-        auto ga_res = gene_gym::GeneticAlgorithm::solve_permutation<int>(
-            n,
-            [&](const std::vector<int> &tour) { return tour_length(dist, tour); },
-            [](int a, int b) { return a < b; },
-            ga_cfg);
+        auto ga_res = gene_gym::GeneticAlgorithm::solve_permutation(n, eval_tour, ga_cfg);
         auto t6 = std::chrono::steady_clock::now();
         const auto ga_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
 
@@ -160,11 +136,7 @@ int main(int argc, char **argv) {
         hlns_cfg.max_epochs = 200;
         hlns_cfg.patience = 25;
         hlns_cfg.seed = rng();
-        auto hlns_res = gene_gym::TraceGuidedHLNS::solve_permutation<int>(
-            n,
-            [&](const std::vector<int> &tour) { return tour_length(dist, tour); },
-            [](int a, int b) { return a < b; },
-            hlns_cfg);
+        auto hlns_res = gene_gym::TraceGuidedHLNS::solve_permutation(n, eval_tour, hlns_cfg);
         auto t8 = std::chrono::steady_clock::now();
         const auto hlns_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t8 - t7).count();
 

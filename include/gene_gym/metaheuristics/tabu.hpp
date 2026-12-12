@@ -1,10 +1,15 @@
 #pragma once
 
+#include "../utilities/operators.hpp"
+
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <functional>
 #include <random>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -20,6 +25,8 @@ struct TabuConfig {
     int max_iterations = 500;
     int patience = 80;
     int tabu_tenure = 15;
+    /// Maximum sampled permutation neighbors per step (0 = full 2-opt for n <= 24, else 128).
+    int neighbor_sample_size = 0;
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
 };
@@ -34,10 +41,7 @@ struct TabuResult {
 };
 
 /**
- * @brief Generic Tabu Search solver for combinatorial optimization.
- *
- * Uses short-term recency tabu memory keyed by @p MoveKey with standard aspiration
- * (a tabu move is always accepted if it improves the global best score).
+ * @brief Generic Tabu Search solver with built-in discrete and permutation neighborhood helpers.
  */
 class TabuSearch {
   public:
@@ -53,7 +57,8 @@ class TabuSearch {
         using Score = std::decay_t<decltype(evaluate(initial_state))>;
         using NeighborVec =
             std::decay_t<decltype(generate_neighbors(initial_state, 1, std::declval<std::mt19937 &>()))>;
-        using MoveKey = std::decay_t<decltype(std::declval<const typename NeighborVec::value_type &>().move)>;
+        using MoveKey =
+            std::decay_t<decltype(std::declval<const typename NeighborVec::value_type &>().move)>;
 
         std::mt19937 rng(config.seed);
         State current = initial_state;
@@ -125,6 +130,150 @@ class TabuSearch {
 
         return TabuResult<State, Score>{
             best_score, std::move(best), converged_iter, total_iters, std::move(history)};
+    }
+
+    /**
+     * @brief Convenience wrapper for integer-vector optimization in [min_val, max_val].
+     */
+    template <typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, TabuConfig>, int> = 0>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               BetterFn &&is_better,
+                               const TabuConfig &config = {}) {
+        assert(dimension > 0 && min_val <= max_val);
+
+        std::mt19937 init_rng(config.seed ^ 0x9e3779b9U);
+        const std::vector<int> initial_state =
+            detail::random_discrete(dimension, min_val, max_val, init_rng);
+
+        auto neighbors_fn = [dimension, min_val, max_val](
+                                const std::vector<int> &cur, int, std::mt19937 &) {
+            std::vector<TabuNeighbor<std::vector<int>, std::uint64_t>> neighbors;
+            if (min_val == max_val) {
+                return neighbors;
+            }
+            if (max_val - min_val == 1) {
+                neighbors.reserve(dimension);
+                for (int u = 0; u < dimension; ++u) {
+                    auto cand = cur;
+                    cand[u] = (cand[u] == min_val) ? max_val : min_val;
+                    neighbors.push_back({std::move(cand), static_cast<std::uint64_t>(u)});
+                }
+            } else {
+                neighbors.reserve(static_cast<std::size_t>(dimension) * 2);
+                for (int u = 0; u < dimension; ++u) {
+                    if (cur[u] > min_val) {
+                        auto cand = cur;
+                        cand[u] -= 1;
+                        const auto key = (static_cast<std::uint64_t>(u) << 32) |
+                                         static_cast<std::uint32_t>(cand[u]);
+                        neighbors.push_back({std::move(cand), key});
+                    }
+                    if (cur[u] < max_val) {
+                        auto cand = cur;
+                        cand[u] += 1;
+                        const auto key = (static_cast<std::uint64_t>(u) << 32) |
+                                         static_cast<std::uint32_t>(cand[u]);
+                        neighbors.push_back({std::move(cand), key});
+                    }
+                }
+            }
+            return neighbors;
+        };
+
+        return solve(initial_state,
+                     std::forward<EvalFn>(evaluate),
+                     std::forward<BetterFn>(is_better),
+                     neighbors_fn,
+                     config);
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_discrete (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_discrete(int dimension,
+                               int min_val,
+                               int max_val,
+                               EvalFn &&evaluate,
+                               const TabuConfig &config = {}) {
+        return solve_discrete(
+            dimension, min_val, max_val, std::forward<EvalFn>(evaluate), std::less<>{}, config);
+    }
+
+    /**
+     * @brief Convenience wrapper for permutation optimization over {0, ..., n - 1} using 2-opt moves.
+     */
+    template <typename EvalFn,
+              typename BetterFn,
+              std::enable_if_t<!std::is_same_v<std::decay_t<BetterFn>, TabuConfig>, int> = 0>
+    static auto solve_permutation(int n,
+                                  EvalFn &&evaluate,
+                                  BetterFn &&is_better,
+                                  const TabuConfig &config = {}) {
+        assert(n > 1);
+
+        std::mt19937 init_rng(config.seed ^ 0xc2b2ae35U);
+        const std::vector<int> initial_state = detail::random_permutation(n, init_rng);
+
+        const int total_pairs = n * (n - 1) / 2;
+        const int sample_limit = config.neighbor_sample_size > 0
+                                     ? std::min(config.neighbor_sample_size, total_pairs)
+                                     : (n <= 24 ? total_pairs : std::min(128, total_pairs));
+
+        auto neighbors_fn = [n, total_pairs, sample_limit](
+                                const std::vector<int> &cur, int, std::mt19937 &rng) {
+            std::vector<TabuNeighbor<std::vector<int>, std::uint64_t>> neighbors;
+            neighbors.reserve(sample_limit);
+
+            if (sample_limit >= total_pairs) {
+                for (int i = 0; i < n; ++i) {
+                    for (int j = i + 1; j < n; ++j) {
+                        const auto key =
+                            (static_cast<std::uint64_t>(i) << 32) | static_cast<std::uint32_t>(j);
+                        neighbors.push_back({detail::apply_2opt(cur, i, j), key});
+                    }
+                }
+            } else {
+                std::uniform_int_distribution<int> pos_dist(0, n - 1);
+                std::unordered_set<std::uint64_t> seen;
+                seen.reserve(sample_limit * 2);
+                while (static_cast<int>(neighbors.size()) < sample_limit) {
+                    int i = pos_dist(rng);
+                    int j = pos_dist(rng);
+                    if (i == j) {
+                        continue;
+                    }
+                    if (i > j) {
+                        std::swap(i, j);
+                    }
+                    const auto key =
+                        (static_cast<std::uint64_t>(i) << 32) | static_cast<std::uint32_t>(j);
+                    if (seen.insert(key).second) {
+                        neighbors.push_back({detail::apply_2opt(cur, i, j), key});
+                    }
+                }
+            }
+            return neighbors;
+        };
+
+        return solve(initial_state,
+                     std::forward<EvalFn>(evaluate),
+                     std::forward<BetterFn>(is_better),
+                     neighbors_fn,
+                     config);
+    }
+
+    /**
+     * @brief Minimization shorthand for solve_permutation (defaults to std::less<>).
+     */
+    template <typename EvalFn>
+    static auto solve_permutation(int n, EvalFn &&evaluate, const TabuConfig &config = {}) {
+        return solve_permutation(n, std::forward<EvalFn>(evaluate), std::less<>{}, config);
     }
 };
 

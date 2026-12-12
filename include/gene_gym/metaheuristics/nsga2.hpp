@@ -423,12 +423,7 @@ class NSGA2 {
                                                            const NSGA2Config &config = {}) {
         assert(n > 1);
 
-        auto init_fn = [&](std::mt19937 &rng) {
-            std::vector<int> perm(n);
-            std::iota(perm.begin(), perm.end(), 0);
-            std::shuffle(perm.begin(), perm.end(), rng);
-            return perm;
-        };
+        auto init_fn = [n](std::mt19937 &rng) { return detail::random_permutation(n, rng); };
 
         auto crossover_fn = [](const std::vector<int> &a,
                                const std::vector<int> &b,
@@ -438,6 +433,36 @@ class NSGA2 {
 
         auto mutate_fn = [](const std::vector<int> &perm, std::mt19937 &rng) {
             return detail::mutate_permutation(perm, rng);
+        };
+
+        return solve<std::vector<int>>(
+            init_fn, std::forward<EvalFn>(evaluate_objectives), crossover_fn, mutate_fn, config, false);
+    }
+
+    /**
+     * @brief Multi-objective discrete integer-vector NSGA-II over [min_val, max_val]^dim.
+     */
+    template <typename EvalFn>
+    static NSGA2Result<std::vector<int>> solve_discrete(int dimension,
+                                                        int min_val,
+                                                        int max_val,
+                                                        EvalFn &&evaluate_objectives,
+                                                        const NSGA2Config &config = {}) {
+        assert(dimension > 0);
+        assert(min_val <= max_val);
+
+        auto init_fn = [dimension, min_val, max_val](std::mt19937 &rng) {
+            return detail::random_discrete(dimension, min_val, max_val, rng);
+        };
+
+        auto crossover_fn = [](const std::vector<int> &a,
+                               const std::vector<int> &b,
+                               std::mt19937 &rng) {
+            return detail::discrete_single_point_crossover(a, b, rng);
+        };
+
+        auto mutate_fn = [min_val, max_val](const std::vector<int> &g, std::mt19937 &rng) {
+            return detail::mutate_discrete(g, min_val, max_val, rng);
         };
 
         return solve<std::vector<int>>(
