@@ -624,6 +624,105 @@ void test_bounds_benchmarks_de_tabu_and_history() {
     }
 }
 
+void test_nsga2() {
+    // 1. Analytical ZDT1 / ZDT3 checks at endpoints
+    {
+        const auto p0 = gene_gym::benchmarks::zdt1({0.0, 0.0, 0.0});
+        const auto p1 = gene_gym::benchmarks::zdt1({1.0, 0.0, 0.0});
+        GGYM_CHECK(std::abs(p0[0] - 0.0) < 1e-12 && std::abs(p0[1] - 1.0) < 1e-12);
+        GGYM_CHECK(std::abs(p1[0] - 1.0) < 1e-12 && std::abs(p1[1] - 0.0) < 1e-12);
+    }
+
+    // 2. Continuous NSGA-II on 10D ZDT1
+    gene_gym::NSGA2Config cfg;
+    cfg.population_size = 80;
+    cfg.max_epochs = 220;
+    cfg.record_history = true;
+    cfg.seed = 42;
+
+    const auto zdt1_res =
+        gene_gym::NSGA2::solve_continuous(10, 0.0, 1.0, gene_gym::benchmarks::zdt1, cfg);
+    GGYM_CHECK(zdt1_res.pareto_front.size() >= 30);
+    GGYM_CHECK(static_cast<int>(zdt1_res.history.size()) == cfg.max_epochs);
+    GGYM_CHECK(zdt1_res.pareto_front.front().objectives[0] < 0.05);
+    GGYM_CHECK(zdt1_res.pareto_front.back().objectives[0] > 0.90);
+
+    double max_err = 0.0;
+    for (std::size_t i = 0; i < zdt1_res.pareto_front.size(); ++i) {
+        const auto &a = zdt1_res.pareto_front[i];
+        GGYM_CHECK(a.genome.size() == 10);
+        for (double v : a.genome) {
+            GGYM_CHECK(v >= 0.0 && v <= 1.0);
+        }
+        const double err =
+            std::abs(a.objectives[1] - (1.0 - std::sqrt(std::max(0.0, a.objectives[0]))));
+        max_err = std::max(max_err, err);
+        for (std::size_t j = 0; j < zdt1_res.pareto_front.size(); ++j) {
+            GGYM_CHECK(!gene_gym::pareto::strictly_dominates(
+                zdt1_res.pareto_front[j].objectives, a.objectives));
+        }
+    }
+    GGYM_CHECK(max_err < 0.06);
+
+    // 3. Disconnected Pareto front on 10D ZDT3
+    const auto zdt3_res =
+        gene_gym::NSGA2::solve_continuous(10, 0.0, 1.0, gene_gym::benchmarks::zdt3, cfg);
+    GGYM_CHECK(zdt3_res.pareto_front.size() >= 30);
+    GGYM_CHECK(zdt3_res.pareto_front.front().objectives[0] < 0.05);
+    GGYM_CHECK(zdt3_res.pareto_front.back().objectives[0] > 0.75);
+
+    // 4. Bi-objective permutation NSGA-II on a 6-city dual-cycle instance
+    // Forward cycle i -> (i+1)%6 has obj0 = 6, obj1 = 60.
+    // Even/odd skip-like alternative or constructed trade-off:
+    // Let's construct obj0 cheap along cycle 0-1-2-3-4-5-0 (cost 6, obj1 30),
+    // and obj1 cheap along cycle 0-2-4-1-3-5-0 (cost 6, obj0 30).
+    const int n = 6;
+    std::vector<std::vector<int>> c0(n, std::vector<int>(n, 10));
+    std::vector<std::vector<int>> c1(n, std::vector<int>(n, 10));
+    const std::vector<int> tour_a = {0, 1, 2, 3, 4, 5};
+    const std::vector<int> tour_b = {0, 2, 4, 1, 3, 5};
+    for (int i = 0; i < n; ++i) {
+        c0[tour_a[i]][tour_a[(i + 1) % n]] = 1;
+        c0[tour_a[(i + 1) % n]][tour_a[i]] = 1;
+        c1[tour_b[i]][tour_b[(i + 1) % n]] = 1;
+        c1[tour_b[(i + 1) % n]][tour_b[i]] = 1;
+    }
+
+    gene_gym::NSGA2Config pcfg;
+    pcfg.population_size = 60;
+    pcfg.max_epochs = 120;
+    pcfg.crossover_rate = 0.85;
+    pcfg.mutation_rate = 0.3;
+    pcfg.seed = 42;
+
+    const auto p_res = gene_gym::NSGA2::solve_permutation(
+        n,
+        [&](const std::vector<int> &perm) -> gene_gym::pareto::CostVector {
+            int s0 = 0;
+            int s1 = 0;
+            for (int i = 0; i < n; ++i) {
+                const int u = perm[i];
+                const int v = perm[(i + 1) % n];
+                s0 += c0[u][v];
+                s1 += c1[u][v];
+            }
+            return {static_cast<double>(s0), static_cast<double>(s1)};
+        },
+        pcfg);
+    GGYM_CHECK(!p_res.pareto_front.empty());
+    bool found_a = false;
+    bool found_b = false;
+    for (const auto &sol : p_res.pareto_front) {
+        if (sol.objectives[0] == 6.0) {
+            found_a = true;
+        }
+        if (sol.objectives[1] == 6.0) {
+            found_b = true;
+        }
+    }
+    GGYM_CHECK(found_a && found_b);
+}
+
 } // namespace
 
 int main() {
@@ -638,6 +737,7 @@ int main() {
     test_permutation_ga_and_hlns();
     test_pareto_and_moastar();
     test_bounds_benchmarks_de_tabu_and_history();
+    test_nsga2();
     std::cout << "All gene-gym tests passed!\n";
     return 0;
 }

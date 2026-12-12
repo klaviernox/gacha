@@ -18,6 +18,7 @@
 #include "metaheuristics/de.hpp"
 #include "metaheuristics/ga.hpp"
 #include "metaheuristics/hlns.hpp"
+#include "metaheuristics/nsga2.hpp"
 #include "metaheuristics/pso.hpp"
 #include "metaheuristics/sa.hpp"
 #include "metaheuristics/tabu.hpp"

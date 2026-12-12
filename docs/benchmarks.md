@@ -7,6 +7,7 @@ All example executables are built automatically when `GENE_GYM_BUILD_EXAMPLES=ON
 | Binary | Algorithms Compared | Typical Command |
 |---|---|---|
 | `continuous_benchmark` | `ContinuousPSO` (clamp) vs `WhaleOptimization` (reflect) vs `DifferentialEvolution` (`rand/1`, `best/1`) on Sphere, Rastrigin, Rosenbrock, Ackley | `./build/continuous_benchmark --dim 10 --epochs 500 --func rastrigin --csv conv.csv` |
+| `mo_benchmark` | `NSGA2` on continuous `ZDT1` / `ZDT3` and bi-objective 12-city TSP | `./build/mo_benchmark --dim 10 --epochs 250` |
 | `tsp_benchmark` | Exact DP vs Greedy vs `SA` vs `ACO` vs `Perm-GA` vs `TraceGuidedHLNS` on Euclidean TSP | `./build/tsp_benchmark --min-n 5 --max-n 16 --csv tsp.csv` |
 | `grid_routing_benchmark` | Exact `GridMOAStar` vs `Perm-GA` vs `TraceGuidedHLNS` on 1-obj waypoint routing, plus 3-obj Pareto front | `./build/grid_routing_benchmark` |
 | `min_ball_benchmark` | `ContinuousPSO` vs `SimulatedAnnealing` (+ 3D ternary search baseline) on Minimum Enclosing Ball | `./build/min_ball_benchmark --min-dim 3 --max-dim 30 --csv min_ball.csv` |
