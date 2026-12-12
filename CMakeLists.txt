@@ -62,9 +62,13 @@ if(GENE_GYM_BUILD_TESTS)
         test_combinatorial_solvers
         test_multiobjective_and_search
         test_umbrella_and_validation
+        test_playground_api
     )
         add_executable(${test_name} "tests/${test_name}.cpp")
         target_link_libraries(${test_name} PRIVATE gene_gym::gene_gym)
+        if(test_name STREQUAL "test_playground_api")
+            target_include_directories(${test_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/web")
+        endif()
         add_test(NAME ${test_name} COMMAND ${test_name})
     endforeach()
 
