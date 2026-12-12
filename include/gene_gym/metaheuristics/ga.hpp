@@ -1,6 +1,8 @@
 #pragma once
 
+#include "../utilities/bounds.hpp"
 #include "../utilities/operators.hpp"
+#include "../utilities/result.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -20,17 +22,11 @@ struct GAConfig {
     int patience = 20; // Early stop after `patience` epochs without improvement (<= 0 disables)
     double crossover_rate = 0.9;
     double mutation_rate = 0.2;
+    double eta_c = 20.0; // SBX distribution index (continuous mode)
+    double eta_m = 20.0; // Polynomial mutation index (continuous mode)
+    ContinuousBounds bounds{};
     bool record_history = false;
     std::uint32_t seed = std::random_device{}();
-};
-
-template <typename Genome, typename Score>
-struct GAResult {
-    Score best_score;
-    Genome best_genome;
-    int converged_epoch = 0;
-    int total_epochs = 0;
-    std::vector<Score> history{};
 };
 
 /**
@@ -45,7 +41,7 @@ class GeneticAlgorithm {
               typename BetterFn,
               typename CrossoverFn,
               typename MutateFn>
-    static GAResult<Genome, Score> solve(InitFn &&init_genome,
+    static OptimizationResult<Genome, Score> solve(InitFn &&init_genome,
                                          EvalFn &&evaluate,
                                          BetterFn &&is_better,
                                          CrossoverFn &&crossover,
@@ -127,8 +123,72 @@ class GeneticAlgorithm {
             }
         }
 
-        return GAResult<Genome, Score>{
+        return OptimizationResult<Genome, Score>{
             best.score, std::move(best.genome), last_improved_epoch, total_epochs, std::move(history)};
+    }
+
+    /**
+     * @brief Real-coded continuous GA minimization via SBX crossover and polynomial mutation.
+     */
+    template <typename EvalFn>
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        double low,
+        double high,
+        EvalFn &&fitness,
+        const GAConfig &config = {}) {
+        assert(dimension > 0 && low < high);
+
+        const double per_var_mut = 1.0 / static_cast<double>(dimension);
+        GAConfig eff_cfg = config;
+        eff_cfg.mutation_rate = 1.0;
+
+        auto init_fn = [&](std::mt19937 &rng) {
+            std::uniform_real_distribution<double> dist(low, high);
+            std::vector<double> x(dimension);
+            for (double &v : x) {
+                v = dist(rng);
+            }
+            apply_bounds(x, config.bounds);
+            return x;
+        };
+
+        auto crossover_fn = [&](const std::vector<double> &a,
+                                const std::vector<double> &b,
+                                std::mt19937 &rng) {
+            auto child = detail::sbx_crossover(a, b, low, high, config.eta_c, rng);
+            apply_bounds(child, config.bounds);
+            return child;
+        };
+
+        auto mutate_fn = [&](const std::vector<double> &x, std::mt19937 &rng) {
+            auto child =
+                detail::polynomial_mutation(x, low, high, per_var_mut, config.eta_m, rng);
+            apply_bounds(child, config.bounds);
+            return child;
+        };
+
+        return solve<std::vector<double>, double>(init_fn,
+                                                  std::forward<EvalFn>(fitness),
+                                                  std::less<double>{},
+                                                  crossover_fn,
+                                                  mutate_fn,
+                                                  eff_cfg);
+    }
+
+    /**
+     * @brief Bounded continuous GA minimization using @p bounds for initialization and repair.
+     */
+    template <typename EvalFn>
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        const ContinuousBounds &bounds,
+        EvalFn &&fitness,
+        const GAConfig &config = {}) {
+        GAConfig eff = config;
+        eff.bounds = bounds;
+        return solve_continuous(
+            dimension, bounds.low, bounds.high, std::forward<EvalFn>(fitness), eff);
     }
 
     /**

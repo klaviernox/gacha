@@ -176,7 +176,6 @@ int main(int argc, char **argv) {
             leo_count, relay_count, antenna_per_relay, task_count, max_slot, rng());
 
         auto eval = [&](const std::vector<int> &sched) { return evaluate_schedule(inst, sched); };
-        auto better = [](int a, int b) { return a < b; };
 
         gene_gym::GAConfig ga_cfg;
         ga_cfg.population_size = 50;
@@ -185,8 +184,8 @@ int main(int argc, char **argv) {
         ga_cfg.seed = rng();
 
         auto t1 = std::chrono::steady_clock::now();
-        auto ga_res = gene_gym::GeneticAlgorithm::solve_discrete<int>(
-            task_count, 0, inst.executor_count - 1, eval, better, ga_cfg);
+        auto ga_res = gene_gym::GeneticAlgorithm::solve_discrete(
+            task_count, 0, inst.executor_count - 1, eval, ga_cfg);
         auto t2 = std::chrono::steady_clock::now();
         const auto ga_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
 
@@ -197,8 +196,8 @@ int main(int argc, char **argv) {
         woa_cfg.seed = rng();
 
         auto t3 = std::chrono::steady_clock::now();
-        auto woa_res = gene_gym::WhaleOptimization::solve_discrete<int>(
-            task_count, 0, inst.executor_count - 1, eval, better, woa_cfg);
+        auto woa_res = gene_gym::WhaleOptimization::solve_discrete(
+            task_count, 0, inst.executor_count - 1, eval, woa_cfg);
         auto t4 = std::chrono::steady_clock::now();
         const auto woa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
 
@@ -210,8 +209,8 @@ int main(int argc, char **argv) {
         hgwa_cfg.seed = rng();
 
         auto t5 = std::chrono::steady_clock::now();
-        auto hgwa_res = gene_gym::HybridGAWOA::solve_discrete<int>(
-            task_count, 0, inst.executor_count - 1, eval, better, hgwa_cfg);
+        auto hgwa_res = gene_gym::HybridGAWOA::solve_discrete(
+            task_count, 0, inst.executor_count - 1, eval, hgwa_cfg);
         auto t6 = std::chrono::steady_clock::now();
         const auto hgwa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
 
@@ -235,7 +234,7 @@ int main(int argc, char **argv) {
             coeas_cfg);
         auto t8 = std::chrono::steady_clock::now();
         const auto coeas_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t8 - t7).count();
-        const int coeas_delay = evaluate_schedule(inst, coeas_res.best_genome);
+        const int coeas_delay = evaluate_schedule(inst, coeas_res.best_solution);
 
         std::cout << std::left << std::setw(7) << task_count << std::setw(7) << inst.executor_count
                   << std::setw(10) << ga_res.best_score << std::setw(10) << woa_res.best_score

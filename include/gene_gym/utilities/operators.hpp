@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <numeric>
 #include <random>
 #include <utility>
@@ -147,6 +148,92 @@ inline std::vector<int> mutate_permutation(const std::vector<int> &perm, std::mt
         std::reverse(next.begin() + i, next.begin() + j + 1);
     }
     return next;
+}
+
+/**
+ * @brief Simulated Binary Crossover (SBX) for real-coded vectors in [low, high].
+ */
+inline std::vector<double> sbx_crossover(const std::vector<double> &p1,
+                                         const std::vector<double> &p2,
+                                         double low,
+                                         double high,
+                                         double eta_c,
+                                         std::mt19937 &rng) {
+    const std::size_t dim = p1.size();
+    std::vector<double> child(dim);
+    std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
+
+    for (std::size_t i = 0; i < dim; ++i) {
+        if (unit_dist(rng) > 0.5 || std::fabs(p1[i] - p2[i]) <= 1e-14) {
+            child[i] = (unit_dist(rng) < 0.5) ? p1[i] : p2[i];
+            continue;
+        }
+
+        const double y1 = std::min(p1[i], p2[i]);
+        const double y2 = std::max(p1[i], p2[i]);
+        const double delta = y2 - y1;
+        const double u = std::clamp(unit_dist(rng), 1e-12, 1.0 - 1e-12);
+        const double inv_exp = 1.0 / (eta_c + 1.0);
+
+        auto sample_beta_q = [&](double beta) {
+            const double alpha = 2.0 - std::pow(beta, -(eta_c + 1.0));
+            const double thresh = 1.0 / alpha;
+            if (u <= thresh) {
+                return std::pow(u * alpha, inv_exp);
+            }
+            return std::pow(1.0 / std::max(1e-12, 2.0 - u * alpha), inv_exp);
+        };
+
+        const double beta1 = 1.0 + (2.0 * (y1 - low) / delta);
+        const double beta2 = 1.0 + (2.0 * (high - y2) / delta);
+        const double c1 = std::clamp(0.5 * ((y1 + y2) - sample_beta_q(beta1) * delta), low, high);
+        const double c2 = std::clamp(0.5 * ((y1 + y2) + sample_beta_q(beta2) * delta), low, high);
+        child[i] = (unit_dist(rng) < 0.5) ? c1 : c2;
+    }
+    return child;
+}
+
+/**
+ * @brief Bounded Polynomial Mutation for real-coded vectors in [low, high].
+ */
+inline std::vector<double> polynomial_mutation(const std::vector<double> &parent,
+                                               double low,
+                                               double high,
+                                               double prob_per_var,
+                                               double eta_m,
+                                               std::mt19937 &rng) {
+    const std::size_t dim = parent.size();
+    std::vector<double> child = parent;
+    const double span = high - low;
+    if (span <= 0.0) {
+        return child;
+    }
+
+    std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
+    const double mut_pow = 1.0 / (eta_m + 1.0);
+
+    for (std::size_t i = 0; i < dim; ++i) {
+        if (unit_dist(rng) >= prob_per_var) {
+            continue;
+        }
+        const double y = std::clamp(child[i], low, high);
+        const double delta1 = (y - low) / span;
+        const double delta2 = (high - y) / span;
+        const double u = unit_dist(rng);
+
+        double delta_q = 0.0;
+        if (u <= 0.5) {
+            const double xy = 1.0 - delta1;
+            const double val = 2.0 * u + (1.0 - 2.0 * u) * std::pow(xy, eta_m + 1.0);
+            delta_q = std::pow(std::max(0.0, val), mut_pow) - 1.0;
+        } else {
+            const double xy = 1.0 - delta2;
+            const double val = 2.0 * (1.0 - u) + 2.0 * (u - 0.5) * std::pow(xy, eta_m + 1.0);
+            delta_q = 1.0 - std::pow(std::max(0.0, val), mut_pow);
+        }
+        child[i] = std::clamp(y + delta_q * span, low, high);
+    }
+    return child;
 }
 
 } // namespace gene_gym::detail

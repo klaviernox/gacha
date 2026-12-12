@@ -1,17 +1,15 @@
 #include "gene_gym/metaheuristics/de.hpp"
+#include "gene_gym/metaheuristics/ga.hpp"
 #include "gene_gym/metaheuristics/pso.hpp"
 #include "gene_gym/metaheuristics/sa.hpp"
 #include "gene_gym/metaheuristics/woa.hpp"
 #include "gene_gym/utilities/benchmarks.hpp"
 
 #include <algorithm>
-#include <chrono>
-#include <cmath>
 #include <fstream>
 #include <functional>
 #include <iomanip>
 #include <iostream>
-#include <limits>
 #include <string>
 #include <vector>
 
@@ -56,16 +54,18 @@ int main(int argc, char **argv) {
     };
 
     std::cout << "Continuous Benchmark (dim=" << dim << ", max_epochs=" << max_epochs
-              << ", bounded search)\n";
-    std::cout << std::left << std::setw(14) << "Function" << std::setw(15) << "PSO(clamp)"
-              << std::setw(15) << "WOA(reflect)" << std::setw(15) << "DE/rand/1"
-              << std::setw(15) << "DE/best/1" << std::setw(15) << "SA(clamp)" << "\n";
-    std::cout << std::string(88, '-') << "\n";
+              << ", unified bounded API)\n";
+    std::cout << std::left << std::setw(13) << "Function" << std::setw(14) << "PSO(clamp)"
+              << std::setw(14) << "WOA(reflect)" << std::setw(14) << "DE/rand/1"
+              << std::setw(14) << "DE/best/1" << std::setw(14) << "GA(SBX)"
+              << std::setw(14) << "SA(clamp)" << "\n";
+    std::cout << std::string(97, '-') << "\n";
 
     std::vector<double> pso_hist;
     std::vector<double> woa_hist;
     std::vector<double> der_hist;
     std::vector<double> deb_hist;
+    std::vector<double> ga_hist;
 
     for (const auto &spec : suite) {
         const bool capture = (!csv_path.empty() && spec.name == csv_func);
@@ -75,66 +75,74 @@ int main(int argc, char **argv) {
         gene_gym::PSOConfig pso_cfg;
         pso_cfg.num_particles = 50;
         pso_cfg.max_epochs = max_epochs;
-        pso_cfg.patience = 0; // Run full epoch budget for fair convergence comparison
-        pso_cfg.bounds = clamp_bounds;
+        pso_cfg.patience = 0;
         pso_cfg.record_history = capture;
         pso_cfg.seed = seed;
-        const auto pso_res = gene_gym::ContinuousPSO::minimize(
-            dim, spec.fn, spec.low, spec.high, pso_cfg);
+        const auto pso_res =
+            gene_gym::ContinuousPSO::solve_continuous(dim, clamp_bounds, spec.fn, pso_cfg);
 
         gene_gym::WOAConfig woa_cfg;
         woa_cfg.population_size = 50;
         woa_cfg.max_epochs = max_epochs;
         woa_cfg.patience = 0;
-        woa_cfg.bounds = reflect_bounds;
         woa_cfg.record_history = capture;
         woa_cfg.seed = seed + 1;
-        const auto woa_res = gene_gym::WhaleOptimization::minimize(
-            dim, spec.fn, spec.low, spec.high, woa_cfg);
+        const auto woa_res =
+            gene_gym::WhaleOptimization::solve_continuous(dim, reflect_bounds, spec.fn, woa_cfg);
 
         gene_gym::DEConfig der_cfg;
         der_cfg.population_size = 50;
         der_cfg.max_epochs = max_epochs;
         der_cfg.patience = 0;
         der_cfg.strategy = gene_gym::DEStrategy::Rand1Bin;
-        der_cfg.bounds = clamp_bounds;
         der_cfg.record_history = capture;
         der_cfg.seed = seed + 2;
-        const auto der_res = gene_gym::DifferentialEvolution::minimize(
-            dim, spec.fn, spec.low, spec.high, der_cfg);
+        const auto der_res =
+            gene_gym::DifferentialEvolution::solve_continuous(dim, clamp_bounds, spec.fn, der_cfg);
 
         gene_gym::DEConfig deb_cfg = der_cfg;
         deb_cfg.strategy = gene_gym::DEStrategy::Best1Bin;
         deb_cfg.seed = seed + 3;
-        const auto deb_res = gene_gym::DifferentialEvolution::minimize(
-            dim, spec.fn, spec.low, spec.high, deb_cfg);
+        const auto deb_res =
+            gene_gym::DifferentialEvolution::solve_continuous(dim, clamp_bounds, spec.fn, deb_cfg);
+
+        gene_gym::GAConfig ga_cfg;
+        ga_cfg.population_size = 50;
+        ga_cfg.max_epochs = max_epochs;
+        ga_cfg.patience = 0;
+        ga_cfg.record_history = capture;
+        ga_cfg.seed = seed + 4;
+        const auto ga_res =
+            gene_gym::GeneticAlgorithm::solve_continuous(dim, clamp_bounds, spec.fn, ga_cfg);
 
         gene_gym::SAConfig sa_cfg;
         sa_cfg.initial_temp = 50.0;
         sa_cfg.min_temp = 1e-8;
         sa_cfg.max_iterations = max_epochs * 20;
-        sa_cfg.bounds = clamp_bounds;
-        sa_cfg.seed = seed + 4;
+        sa_cfg.seed = seed + 5;
         const auto sa_res = gene_gym::SimulatedAnnealing::solve_continuous(
-            dim, spec.low, spec.high, spec.fn, sa_cfg, gene_gym::cooling::exponential(0.999));
+            dim, clamp_bounds, spec.fn, sa_cfg, gene_gym::cooling::exponential(0.999));
 
-        std::cout << std::left << std::setw(14) << spec.name << std::scientific << std::setprecision(3)
-                  << std::setw(15) << pso_res.best_value << std::setw(15) << woa_res.best_value
-                  << std::setw(15) << der_res.best_value << std::setw(15) << deb_res.best_value
-                  << std::setw(15) << sa_res.best_score << "\n";
+        std::cout << std::left << std::setw(13) << spec.name << std::scientific << std::setprecision(3)
+                  << std::setw(14) << pso_res.best_score << std::setw(14) << woa_res.best_score
+                  << std::setw(14) << der_res.best_score << std::setw(14) << deb_res.best_score
+                  << std::setw(14) << ga_res.best_score << std::setw(14) << sa_res.best_score
+                  << "\n";
 
         if (capture) {
             pso_hist = pso_res.history;
             woa_hist = woa_res.history;
             der_hist = der_res.history;
             deb_hist = deb_res.history;
+            ga_hist = ga_res.history;
         }
     }
 
     if (!csv_path.empty() && !pso_hist.empty()) {
         std::ofstream csv(csv_path);
-        csv << "epoch,PSO_clamp,WOA_reflect,DE_rand_1,DE_best_1\n";
-        const std::size_t len = std::max({pso_hist.size(), woa_hist.size(), der_hist.size(), deb_hist.size()});
+        csv << "epoch,PSO_clamp,WOA_reflect,DE_rand_1,DE_best_1,GA_SBX\n";
+        const std::size_t len = std::max(
+            {pso_hist.size(), woa_hist.size(), der_hist.size(), deb_hist.size(), ga_hist.size()});
         for (std::size_t i = 0; i < len; ++i) {
             csv << (i + 1) << ",";
             if (i < pso_hist.size()) csv << pso_hist[i];
@@ -144,6 +152,8 @@ int main(int argc, char **argv) {
             if (i < der_hist.size()) csv << der_hist[i];
             csv << ",";
             if (i < deb_hist.size()) csv << deb_hist[i];
+            csv << ",";
+            if (i < ga_hist.size()) csv << ga_hist[i];
             csv << "\n";
         }
         std::cout << "Saved convergence history for '" << csv_func << "' to " << csv_path << "\n";

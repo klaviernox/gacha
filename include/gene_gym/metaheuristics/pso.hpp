@@ -2,6 +2,7 @@
 
 #include "../utilities/bounds.hpp"
 #include "../utilities/graph_generator.hpp"
+#include "../utilities/result.hpp"
 #include "sa.hpp"
 
 #include <cassert>
@@ -27,24 +28,18 @@ struct PSOConfig {
     std::uint32_t seed = std::random_device{}();
 };
 
-struct ContinuousPSOResult {
-    double best_value = 0.0;
-    std::vector<double> best_position;
-    int converged_epoch = 0;
-    std::vector<double> history{};
-};
-
 /**
  * @brief Continuous Particle Swarm Optimization (minimization).
  */
 class ContinuousPSO {
   public:
     template <typename EvalFn>
-    static ContinuousPSOResult minimize(int dimension,
-                                        EvalFn &&fitness,
-                                        double init_low = 0.0,
-                                        double init_high = 1000.0,
-                                        const PSOConfig &config = {}) {
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        double init_low,
+        double init_high,
+        EvalFn &&fitness,
+        const PSOConfig &config = {}) {
         assert(dimension > 0);
         assert(config.num_particles > 0 && config.max_epochs > 0);
 
@@ -83,12 +78,14 @@ class ContinuousPSO {
 
         int stagnation = 0;
         int converged_epoch = 0;
+        int total_epochs = 0;
         std::vector<double> history;
         if (config.record_history) {
             history.reserve(config.max_epochs);
         }
 
         for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
+            total_epochs = epoch;
             double best_before = g_best;
             for (auto &p : particles) {
                 for (int d = 0; d < dimension; ++d) {
@@ -126,15 +123,24 @@ class ContinuousPSO {
             }
         }
 
-        return ContinuousPSOResult{g_best, std::move(g_best_pos), converged_epoch, std::move(history)};
+        return OptimizationResult<std::vector<double>, double>{
+            g_best, std::move(g_best_pos), converged_epoch, total_epochs, std::move(history)};
     }
-};
 
-struct MaxCutResult {
-    int max_cut = 0;
-    std::vector<int> partition; // 0 or 1 per vertex
-    int converged_epoch = 0;
-    std::vector<int> history{};
+    /**
+     * @brief Bounded continuous PSO minimization using @p bounds for initialization and enforcement.
+     */
+    template <typename EvalFn>
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        const ContinuousBounds &bounds,
+        EvalFn &&fitness,
+        const PSOConfig &config = {}) {
+        PSOConfig eff = config;
+        eff.bounds = bounds;
+        return solve_continuous(
+            dimension, bounds.low, bounds.high, std::forward<EvalFn>(fitness), eff);
+    }
 };
 
 namespace detail {
@@ -240,7 +246,8 @@ inline std::vector<BinaryParticle> init_binary_swarm(const graph::AdjacencyList 
  */
 class BinaryMaxCutPSO {
   public:
-    static MaxCutResult solve(const graph::AdjacencyList &adj, const PSOConfig &config = {}) {
+    static OptimizationResult<std::vector<int>, int> solve(const graph::AdjacencyList &adj,
+                                                           const PSOConfig &config = {}) {
         assert(adj.size() > 1);
         std::mt19937 rng(config.seed);
 
@@ -250,12 +257,14 @@ class BinaryMaxCutPSO {
 
         int stagnation = 0;
         int converged_epoch = 0;
+        int total_epochs = 0;
         std::vector<int> history;
         if (config.record_history) {
             history.reserve(config.max_epochs);
         }
 
         for (int epoch = 1; epoch <= config.max_epochs; ++epoch) {
+            total_epochs = epoch;
             const int prev_best = g_best;
             detail::step_binary_pso(particles, adj, config, g_best, g_best_pos, rng);
             if (config.record_history) {
@@ -272,7 +281,8 @@ class BinaryMaxCutPSO {
             }
         }
 
-        return MaxCutResult{g_best, std::move(g_best_pos), converged_epoch, std::move(history)};
+        return OptimizationResult<std::vector<int>, int>{
+            g_best, std::move(g_best_pos), converged_epoch, total_epochs, std::move(history)};
     }
 };
 
@@ -290,7 +300,8 @@ struct HybridMaxCutConfig {
  */
 class HybridMaxCutPSO {
   public:
-    static MaxCutResult solve(const graph::AdjacencyList &adj, const HybridMaxCutConfig &config = {}) {
+    static OptimizationResult<std::vector<int>, int> solve(const graph::AdjacencyList &adj,
+                                                           const HybridMaxCutConfig &config = {}) {
         const int n = static_cast<int>(adj.size());
         assert(n > 1);
         std::mt19937 rng(config.pso.seed);
@@ -302,12 +313,14 @@ class HybridMaxCutPSO {
         const double log_max_temp = std::log2(config.sa.initial_temp + 1.0);
         int stagnation = 0;
         int converged_epoch = 0;
+        int total_epochs = 0;
         std::vector<int> history;
         if (config.pso.record_history) {
             history.reserve(config.pso.max_epochs);
         }
 
         for (int epoch = 1; epoch <= config.pso.max_epochs; ++epoch) {
+            total_epochs = epoch;
             const int prev_best = g_best;
             detail::step_binary_pso(particles, adj, config.pso, g_best, g_best_pos, rng);
 
@@ -336,7 +349,7 @@ class HybridMaxCutPSO {
 
                 if (sa_res.best_score > g_best) {
                     g_best = sa_res.best_score;
-                    g_best_pos = std::move(sa_res.best_state);
+                    g_best_pos = std::move(sa_res.best_solution);
                 }
             }
 
@@ -355,7 +368,8 @@ class HybridMaxCutPSO {
             }
         }
 
-        return MaxCutResult{g_best, std::move(g_best_pos), converged_epoch, std::move(history)};
+        return OptimizationResult<std::vector<int>, int>{
+            g_best, std::move(g_best_pos), converged_epoch, total_epochs, std::move(history)};
     }
 };
 

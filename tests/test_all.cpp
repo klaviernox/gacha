@@ -122,8 +122,8 @@ void test_simulated_annealing() {
         cfg);
 
     GGYM_CHECK(res.best_score < 0.05);
-    GGYM_CHECK(std::abs(res.best_state[0] - 3.0) < 0.3);
-    GGYM_CHECK(std::abs(res.best_state[1] + 2.0) < 0.3);
+    GGYM_CHECK(std::abs(res.best_solution[0] - 3.0) < 0.3);
+    GGYM_CHECK(std::abs(res.best_solution[1] + 2.0) < 0.3);
 }
 
 void test_aco_tsp() {
@@ -137,12 +137,13 @@ void test_aco_tsp() {
     gene_gym::ACOConfig cfg;
     cfg.ant_count = 20;
     cfg.epochs = 20;
+    cfg.patience = 5;
     cfg.seed = 42;
 
     auto res = gene_gym::AntColonyTSP::solve(dist, cfg);
-    GGYM_CHECK(res.best_length == 5);
-    GGYM_CHECK(res.best_path.size() == 5);
-    std::vector<int> sorted = res.best_path;
+    GGYM_CHECK(res.best_score == 5);
+    GGYM_CHECK(res.best_solution.size() == 5);
+    std::vector<int> sorted = res.best_solution;
     std::sort(sorted.begin(), sorted.end());
     for (int i = 0; i < 5; ++i) {
         GGYM_CHECK(sorted[i] == i);
@@ -156,19 +157,19 @@ void test_continuous_pso() {
     cfg.patience = 25;
     cfg.seed = 99;
 
-    auto res = gene_gym::ContinuousPSO::minimize(
+    auto res = gene_gym::ContinuousPSO::solve_continuous(
         3,
+        -20.0,
+        20.0,
         [](const std::vector<double> &x) {
             const double dx = x[0] - 10.0;
             const double dy = x[1] + 5.0;
             const double dz = x[2] - 2.0;
             return dx * dx + dy * dy + dz * dz;
         },
-        -20.0,
-        20.0,
         cfg);
 
-    GGYM_CHECK(res.best_value < 1e-2);
+    GGYM_CHECK(res.best_score < 1e-2);
 }
 
 void test_max_cut_pso() {
@@ -179,14 +180,14 @@ void test_max_cut_pso() {
     pso_cfg.seed = 11;
 
     auto naive_res = gene_gym::BinaryMaxCutPSO::solve(k4, pso_cfg);
-    GGYM_CHECK(naive_res.max_cut == 4);
+    GGYM_CHECK(naive_res.best_score == 4);
 
     gene_gym::HybridMaxCutConfig hybrid_cfg;
     hybrid_cfg.pso = pso_cfg;
     hybrid_cfg.sa.initial_temp = 200.0;
     hybrid_cfg.sa.min_temp = 1e-3;
     auto hybrid_res = gene_gym::HybridMaxCutPSO::solve(k4, hybrid_cfg);
-    GGYM_CHECK(hybrid_res.max_cut == 4);
+    GGYM_CHECK(hybrid_res.best_score == 4);
 }
 
 void test_ga_and_woa() {
@@ -213,18 +214,18 @@ void test_ga_and_woa() {
     woa_cfg.patience = 40;
     woa_cfg.seed = 42;
 
-    auto woa_res = gene_gym::WhaleOptimization::minimize(
+    auto woa_res = gene_gym::WhaleOptimization::solve_continuous(
         3,
+        -15.0,
+        15.0,
         [](const std::vector<double> &x) {
             const double dx = x[0] - 4.0;
             const double dy = x[1] + 3.0;
             const double dz = x[2] - 1.0;
             return dx * dx + dy * dy + dz * dz;
         },
-        -15.0,
-        15.0,
         woa_cfg);
-    GGYM_CHECK(woa_res.best_value < 0.1);
+    GGYM_CHECK(woa_res.best_score < 0.1);
 
     // Discrete WOA: minimize sum of squared distances from target vector
     const std::vector<int> discrete_target = {1, 4, 2, 6};
@@ -315,10 +316,10 @@ void test_coeas() {
         },
         cfg);
 
-    GGYM_CHECK(res.best_fitness == 27.0);
+    GGYM_CHECK(res.best_score == 27.0);
     int used_w = 0;
     for (std::size_t i = 0; i < weights.size(); ++i) {
-        if (res.best_genome[i]) {
+        if (res.best_solution[i]) {
             used_w += weights[i];
         }
     }
@@ -352,7 +353,7 @@ void test_permutation_ga_and_hlns() {
         n, eval_tour, [](int a, int b) { return a < b; }, ga_cfg);
     GGYM_CHECK(ga_res.best_score == 6);
 
-    std::vector<int> sorted_ga = ga_res.best_genome;
+    std::vector<int> sorted_ga = ga_res.best_solution;
     std::sort(sorted_ga.begin(), sorted_ga.end());
     for (int i = 0; i < n; ++i) {
         GGYM_CHECK(sorted_ga[i] == i);
@@ -367,7 +368,7 @@ void test_permutation_ga_and_hlns() {
         n, eval_tour, [](int a, int b) { return a < b; }, hlns_cfg);
     GGYM_CHECK(hlns_res.best_score == 6);
 
-    std::vector<int> sorted_hlns = hlns_res.best_genome;
+    std::vector<int> sorted_hlns = hlns_res.best_solution;
     std::sort(sorted_hlns.begin(), sorted_hlns.end());
     for (int i = 0; i < n; ++i) {
         GGYM_CHECK(sorted_hlns[i] == i);
@@ -537,10 +538,10 @@ void test_bounds_benchmarks_de_tabu_and_history() {
     pso_cfg.bounds = bounds;
     pso_cfg.record_history = true;
     pso_cfg.seed = 42;
-    auto pso_res = gene_gym::ContinuousPSO::minimize(
-        4, gene_gym::benchmarks::sphere, -5.12, 5.12, pso_cfg);
-    GGYM_CHECK(pso_res.best_value < 1e-2);
-    for (double x : pso_res.best_position) {
+    auto pso_res = gene_gym::ContinuousPSO::solve_continuous(
+        4, bounds, gene_gym::benchmarks::sphere, pso_cfg);
+    GGYM_CHECK(pso_res.best_score < 1e-2);
+    for (double x : pso_res.best_solution) {
         GGYM_CHECK(x >= -5.12 && x <= 5.12);
     }
     check_nonincreasing(pso_res.history);
@@ -549,13 +550,12 @@ void test_bounds_benchmarks_de_tabu_and_history() {
     woa_cfg.population_size = 40;
     woa_cfg.max_epochs = 250;
     woa_cfg.patience = 0;
-    woa_cfg.bounds = gene_gym::ContinuousBounds::reflect(-5.12, 5.12);
     woa_cfg.record_history = true;
     woa_cfg.seed = 42;
-    auto woa_res = gene_gym::WhaleOptimization::minimize(
-        4, gene_gym::benchmarks::sphere, -5.12, 5.12, woa_cfg);
-    GGYM_CHECK(woa_res.best_value < 1e-2);
-    for (double x : woa_res.best_position) {
+    auto woa_res = gene_gym::WhaleOptimization::solve_continuous(
+        4, gene_gym::ContinuousBounds::reflect(-5.12, 5.12), gene_gym::benchmarks::sphere, woa_cfg);
+    GGYM_CHECK(woa_res.best_score < 1e-2);
+    for (double x : woa_res.best_solution) {
         GGYM_CHECK(x >= -5.12 && x <= 5.12);
     }
     check_nonincreasing(woa_res.history);
@@ -565,13 +565,12 @@ void test_bounds_benchmarks_de_tabu_and_history() {
     de_cfg.max_epochs = 400;
     de_cfg.patience = 0;
     de_cfg.crossover_rate = 0.3;
-    de_cfg.bounds = bounds;
     de_cfg.record_history = true;
     de_cfg.seed = 42;
-    auto de_res = gene_gym::DifferentialEvolution::minimize(
-        5, gene_gym::benchmarks::rastrigin, -5.12, 5.12, de_cfg);
-    GGYM_CHECK(de_res.best_value < 1e-2);
-    for (double x : de_res.best_position) {
+    auto de_res = gene_gym::DifferentialEvolution::solve_continuous(
+        5, bounds, gene_gym::benchmarks::rastrigin, de_cfg);
+    GGYM_CHECK(de_res.best_score < 1e-2);
+    for (double x : de_res.best_solution) {
         GGYM_CHECK(x >= -5.12 && x <= 5.12);
     }
     check_nonincreasing(de_res.history);
@@ -581,11 +580,13 @@ void test_bounds_benchmarks_de_tabu_and_history() {
     deb_cfg.max_epochs = 400;
     deb_cfg.patience = 0;
     deb_cfg.strategy = gene_gym::DEStrategy::Best1Bin;
-    deb_cfg.bounds = gene_gym::ContinuousBounds::clamp(-32.768, 32.768);
     deb_cfg.seed = 42;
-    auto deb_res = gene_gym::DifferentialEvolution::minimize(
-        5, gene_gym::benchmarks::ackley, -32.768, 32.768, deb_cfg);
-    GGYM_CHECK(deb_res.best_value < 1e-6);
+    auto deb_res = gene_gym::DifferentialEvolution::solve_continuous(
+        5,
+        gene_gym::ContinuousBounds::clamp(-32.768, 32.768),
+        gene_gym::benchmarks::ackley,
+        deb_cfg);
+    GGYM_CHECK(deb_res.best_score < 1e-6);
 
     // 4. Tabu Search on bipartite K_{4,4} Max-Cut (optimal cut = 16) + history monotonicity
     std::mt19937 rng(7);
@@ -732,9 +733,13 @@ void test_convenience_wrappers() {
     sa_cont_cfg.bounds = gene_gym::ContinuousBounds::clamp(-5.12, 5.12);
     sa_cont_cfg.seed = 42;
     auto sa_cont_res = gene_gym::SimulatedAnnealing::solve_continuous(
-        4, -5.12, 5.12, gene_gym::benchmarks::sphere, sa_cont_cfg, gene_gym::cooling::exponential(0.998));
+        4,
+        gene_gym::ContinuousBounds::clamp(-5.12, 5.12),
+        gene_gym::benchmarks::sphere,
+        sa_cont_cfg,
+        gene_gym::cooling::exponential(0.998));
     GGYM_CHECK(sa_cont_res.best_score < 1e-2);
-    for (double x : sa_cont_res.best_state) {
+    for (double x : sa_cont_res.best_solution) {
         GGYM_CHECK(x >= -5.12 && x <= 5.12);
     }
 
@@ -897,6 +902,32 @@ void test_convenience_wrappers() {
     GGYM_CHECK(nsga_disc.pareto_front.size() >= 6);
     GGYM_CHECK(nsga_disc.pareto_front.front().objectives[0] == 0.0);
     GGYM_CHECK(nsga_disc.pareto_front.back().objectives[1] == 0.0);
+
+    // 7. GeneticAlgorithm::solve_continuous (bounded SBX + polynomial mutation)
+    gene_gym::GAConfig ga_cont_cfg;
+    ga_cont_cfg.population_size = 60;
+    ga_cont_cfg.max_epochs = 250;
+    ga_cont_cfg.patience = 0;
+    ga_cont_cfg.seed = 42;
+    auto ga_cont_res = gene_gym::GeneticAlgorithm::solve_continuous(
+        4, gene_gym::ContinuousBounds::clamp(-5.12, 5.12), gene_gym::benchmarks::sphere, ga_cont_cfg);
+    GGYM_CHECK(ga_cont_res.best_score < 1e-2);
+    for (double x : ga_cont_res.best_solution) {
+        GGYM_CHECK(x >= -5.12 && x <= 5.12);
+    }
+
+    // 8. COEAS::solve_permutation on 6-city cycle (maximizing 1.0 / tour_length)
+    gene_gym::COEASConfig coeas_p_cfg;
+    coeas_p_cfg.population_size = 40;
+    coeas_p_cfg.max_epochs = 150;
+    coeas_p_cfg.patience = 30;
+    coeas_p_cfg.seed = 42;
+    auto coeas_p_res = gene_gym::COEAS::solve_permutation(
+        n,
+        [&](const std::vector<int> &t) { return 1.0 / static_cast<double>(eval_tour(t)); },
+        [&](const std::vector<int> &t) { return 1.0 / static_cast<double>(eval_tour(t)); },
+        coeas_p_cfg);
+    GGYM_CHECK(std::abs(coeas_p_res.best_score - 1.0 / 6.0) < 1e-9);
 }
 
 } // namespace

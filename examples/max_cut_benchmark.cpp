@@ -85,13 +85,13 @@ int main(int argc, char **argv) {
         auto t6 = std::chrono::steady_clock::now();
         const auto tabu_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
 
-        std::cout << std::left << std::setw(6) << n << std::setw(11) << naive_res.max_cut
-                  << std::setw(11) << hybrid_res.max_cut << std::setw(11) << tabu_res.best_score
+        std::cout << std::left << std::setw(6) << n << std::setw(11) << naive_res.best_score
+                  << std::setw(11) << hybrid_res.best_score << std::setw(11) << tabu_res.best_score
                   << std::setw(11) << naive_ms << std::setw(11) << hybrid_ms << std::setw(11)
                   << tabu_ms << "\n";
 
         if (csv.is_open()) {
-            csv << n << "," << naive_res.max_cut << "," << hybrid_res.max_cut << ","
+            csv << n << "," << naive_res.best_score << "," << hybrid_res.best_score << ","
                 << tabu_res.best_score << "," << naive_ms << "," << hybrid_ms << "," << tabu_ms
                 << "\n";
         }

@@ -62,7 +62,7 @@ int main() {
 
     int used_weight = 0;
     for (int i = 0; i < num_items; ++i) {
-        if (res.best_state[i]) {
+        if (res.best_solution[i]) {
             used_weight += weights[i];
         }
     }
@@ -70,7 +70,7 @@ int main() {
     std::cout << "0/1 Knapsack (" << num_items << " items, capacity=" << capacity << ")\n";
     std::cout << "  Exact DP optimal : " << exact_opt << "\n";
     std::cout << "  SA best value    : " << res.best_score << " (weight=" << used_weight << ")\n";
-    std::cout << "  SA iterations    : " << res.iterations << "\n";
+    std::cout << "  SA iterations    : " << res.total_steps << "\n";
 
     return 0;
 }
