@@ -7,7 +7,7 @@ A header-only C++17 library of classic heuristic and metaheuristic optimization 
 - **Genetic Algorithm (`include/gene_gym/ga.hpp`)**
   - Generic $(\mu + \lambda)$ elitist `GeneticAlgorithm::solve` and discrete integer-vector wrapper `solve_discrete`
 - **Whale Optimization & Hybrid GA+WOA (`include/gene_gym/woa.hpp`)**
-  - `WhaleOptimization::minimize` for continuous optimization
+  - `WhaleOptimization::minimize` (continuous) and `WhaleOptimization::solve_discrete` (discrete integer-vector)
   - `HybridGAWOA::solve_discrete` (HGWA) combining GA evolution with WOA exploration/spiral updates on stagnation
 - **Simulated Annealing (`include/gene_gym/sa.hpp`)**
   - Generic `SimulatedAnnealing::solve<State, Score>` supporting arbitrary state and objective types
@@ -39,7 +39,7 @@ gene-gym/
 │   ├── min_ball_benchmark.cpp# PSO vs SA (+ 3D ternary search) on Minimum Enclosing Ball
 │   ├── max_cut_benchmark.cpp # Binary PSO vs Hybrid PSO+SA on Max-Cut
 │   ├── knapsack_sa.cpp       # SA vs Exact DP on 0/1 Knapsack
-│   └── scheduling_ga_woa.cpp # GA vs Hybrid GA+WOA on synthetic task scheduling
+│   └── scheduling_ga_woa.cpp # GA vs WOA vs Hybrid GA+WOA on synthetic task scheduling
 ├── tests/
 │   └── test_all.cpp          # Unit tests for all algorithms and utilities
 ├── scripts/

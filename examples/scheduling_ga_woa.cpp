@@ -132,11 +132,12 @@ int main(int argc, char **argv) {
         }
     }
 
-    std::cout << "Satellite-Relay Task Scheduling Demo (GA vs Hybrid GA+WOA)\n";
-    std::cout << std::left << std::setw(8) << "Tasks" << std::setw(10) << "Execs" << std::setw(12)
-              << "GA Delay" << std::setw(12) << "HGWA Delay" << std::setw(12) << "GA(ms)"
-              << std::setw(12) << "HGWA(ms)" << "\n";
-    std::cout << std::string(66, '-') << "\n";
+    std::cout << "Satellite-Relay Task Scheduling Demo (GA vs WOA vs Hybrid GA+WOA)\n";
+    std::cout << std::left << std::setw(8) << "Tasks" << std::setw(8) << "Execs" << std::setw(11)
+              << "GA Delay" << std::setw(11) << "WOA Delay" << std::setw(12) << "HGWA Delay"
+              << std::setw(9) << "GA(ms)" << std::setw(9) << "WOA(ms)" << std::setw(10)
+              << "HGWA(ms)" << "\n";
+    std::cout << std::string(78, '-') << "\n";
 
     std::mt19937 rng(seed);
     for (int task_count = 20; task_count <= 50; task_count += 5) {
@@ -161,6 +162,18 @@ int main(int argc, char **argv) {
         auto t2 = std::chrono::steady_clock::now();
         const auto ga_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
 
+        gene_gym::WOAConfig woa_cfg;
+        woa_cfg.population_size = 50;
+        woa_cfg.max_epochs = 250;
+        woa_cfg.patience = 20;
+        woa_cfg.seed = rng();
+
+        auto t3 = std::chrono::steady_clock::now();
+        auto woa_res = gene_gym::WhaleOptimization::solve_discrete<int>(
+            task_count, 0, inst.executor_count - 1, eval, better, woa_cfg);
+        auto t4 = std::chrono::steady_clock::now();
+        const auto woa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
+
         gene_gym::HybridGAWOAConfig hgwa_cfg;
         hgwa_cfg.population_size = 50;
         hgwa_cfg.max_epochs = 250;
@@ -168,15 +181,16 @@ int main(int argc, char **argv) {
         hgwa_cfg.stop_patience = 35;
         hgwa_cfg.seed = rng();
 
-        auto t3 = std::chrono::steady_clock::now();
+        auto t5 = std::chrono::steady_clock::now();
         auto hgwa_res = gene_gym::HybridGAWOA::solve_discrete<int>(
             task_count, 0, inst.executor_count - 1, eval, better, hgwa_cfg);
-        auto t4 = std::chrono::steady_clock::now();
-        const auto hgwa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
+        auto t6 = std::chrono::steady_clock::now();
+        const auto hgwa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t6 - t5).count();
 
-        std::cout << std::left << std::setw(8) << task_count << std::setw(10) << inst.executor_count
-                  << std::setw(12) << ga_res.best_score << std::setw(12) << hgwa_res.best_score
-                  << std::setw(12) << ga_ms << std::setw(12) << hgwa_ms << "\n";
+        std::cout << std::left << std::setw(8) << task_count << std::setw(8) << inst.executor_count
+                  << std::setw(11) << ga_res.best_score << std::setw(11) << woa_res.best_score
+                  << std::setw(12) << hgwa_res.best_score << std::setw(9) << ga_ms << std::setw(9)
+                  << woa_ms << std::setw(10) << hgwa_ms << "\n";
     }
 
     return 0;

@@ -232,6 +232,30 @@ void test_ga_and_woa() {
         woa_cfg);
     GGYM_CHECK(woa_res.best_value < 0.1);
 
+    // Discrete WOA: minimize sum of squared distances from target vector
+    const std::vector<int> discrete_target = {1, 4, 2, 6};
+    gene_gym::WOAConfig dwoa_cfg;
+    dwoa_cfg.population_size = 40;
+    dwoa_cfg.max_epochs = 200;
+    dwoa_cfg.patience = 30;
+    dwoa_cfg.seed = 42;
+
+    auto dwoa_res = gene_gym::WhaleOptimization::solve_discrete<int>(
+        static_cast<int>(discrete_target.size()),
+        0,
+        8,
+        [&](const std::vector<int> &g) {
+            int err = 0;
+            for (std::size_t i = 0; i < discrete_target.size(); ++i) {
+                const int d = g[i] - discrete_target[i];
+                err += d * d;
+            }
+            return err;
+        },
+        [](int a, int b) { return a < b; },
+        dwoa_cfg);
+    GGYM_CHECK(dwoa_res.best_score == 0);
+
     // Hybrid GA+WOA (HGWA): minimize sum of squared distances from target vector
     const std::vector<int> target = {2, 5, 1, 7, 3, 6};
     gene_gym::HybridGAWOAConfig hgwa_cfg;
