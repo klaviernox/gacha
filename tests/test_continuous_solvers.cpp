@@ -1,9 +1,11 @@
 #include "gacha/algorithms/evolutionary/cmaes.hpp"
 #include "gacha/algorithms/evolutionary/de.hpp"
 #include "gacha/algorithms/evolutionary/ga.hpp"
+#include "gacha/algorithms/evolutionary/lshade.hpp"
 #include "gacha/algorithms/swarm/pso.hpp"
 #include "gacha/algorithms/swarm/woa.hpp"
 #include "gacha/algorithms/trajectory/sa.hpp"
+#include "gacha/benchmarks/engineering.hpp"
 #include "gacha/benchmarks/functions.hpp"
 #include "gacha/core/batch_eval.hpp"
 #include "gacha/core/constraints.hpp"
@@ -166,6 +168,35 @@ void test_continuous_solvers() {
     auto cma_rosen = gacha::CMAES::solve_continuous(
         4, gacha::ContinuousBounds::clamp(-5.0, 10.0), par_rosen, cma_rosen_cfg);
     GACHA_CHECK(cma_rosen.best_score < 1e-2);
+
+    // 8. L-SHADE on 5D Rastrigin & Ackley
+    gacha::LSHADEConfig lshade_cfg;
+    lshade_cfg.population_size = 60;
+    lshade_cfg.max_epochs = 250;
+    lshade_cfg.patience = 50;
+    lshade_cfg.record_history = true;
+    auto lshade_rast = gacha::LSHADE::solve_continuous(
+        5, clamp_bounds, gacha::benchmarks::rastrigin, lshade_cfg);
+    GACHA_CHECK(lshade_rast.best_score < 1e-2);
+    GACHA_CHECK(!lshade_rast.history.empty());
+
+    auto lshade_ack = gacha::LSHADE::solve_continuous(
+        5, gacha::ContinuousBounds::clamp(-32.768, 32.768), gacha::benchmarks::ackley, lshade_cfg);
+    GACHA_CHECK(lshade_ack.best_score < 1e-6);
+
+    // 9. Mixed-Integer Constrained Engineering Benchmark (Pressure Vessel via GA::solve_mixed)
+    const auto pv_space = gacha::benchmarks::engineering::pressure_vessel_space();
+    gacha::GAConfig pv_cfg;
+    pv_cfg.population_size = 80;
+    pv_cfg.max_epochs = 300;
+    pv_cfg.patience = 60;
+    const auto pv_res = gacha::GeneticAlgorithm::solve_mixed(
+        pv_space,
+        gacha::benchmarks::engineering::pressure_vessel,
+        gacha::FeasibilityComparator<>{},
+        pv_cfg);
+    GACHA_CHECK(pv_res.best_score.is_feasible());
+    GACHA_CHECK(pv_res.best_score.objective > 5800.0 && pv_res.best_score.objective < 7500.0);
 }
 
 void test_continuous_validation() {
@@ -180,6 +211,7 @@ void test_continuous_validation() {
     GACHA_EXPECT_INVALID(gacha::SimulatedAnnealing::solve_continuous(2, 1.0, 1.0, dummy));
     GACHA_EXPECT_INVALID(gacha::GeneticAlgorithm::solve_continuous(0, -1.0, 1.0, dummy));
     GACHA_EXPECT_INVALID(gacha::CMAES::solve_continuous(0, -1.0, 1.0, dummy));
+    GACHA_EXPECT_INVALID(gacha::LSHADE::solve_continuous(0, -1.0, 1.0, dummy));
 }
 
 } // namespace

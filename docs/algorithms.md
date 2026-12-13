@@ -31,6 +31,7 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | `encoding/continuous.hpp` | `ContinuousSpace`, `sample_continuous`, `sbx_crossover`, `polynomial_mutation` | Continuous space + heterogeneous-bound SBX and polynomial mutation |
 | `encoding/discrete.hpp` | `DiscreteSpace`, `random_discrete`, `discrete_single_point_crossover`, `discrete_uniform_crossover`, `mutate_discrete` | Integer vector space and operators |
 | `encoding/permutation.hpp` | `PermutationSpace`, `random_permutation`, `order_crossover`, `mutate_permutation`, `apply_2opt` | Permutation space, OX1, swap/2-opt operators |
+| `encoding/mixed.hpp` | `MixedSpace`, `MixedGenome`, `random_mixed`, `mixed_crossover`, `mixed_mutate`, `mixed_perturb` | Mixed-integer continuous + heterogeneous discrete spaces & operators |
 
 ## Optimization Algorithms (`include/gacha/algorithms/`)
 
@@ -42,6 +43,7 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | `algorithms/trajectory/tabu.hpp` | `TabuSearch::{solve, solve_discrete, solve_permutation}` | Adaptive full/sampled neighborhood exploration with aspiration criterion |
 | `algorithms/trajectory/lns.hpp` | `LargeNeighborhoodSearch::{solve, solve_discrete, solve_permutation}` | Destroy-and-Repair local search with ruin-and-reinsert + 2-opt |
 | `algorithms/trajectory/alns.hpp` | `ALNS::{solve, solve_discrete, solve_permutation}` | Adaptive LNS with roulette-wheel operator weights & HillClimbing/SA/RTR acceptance |
+| `algorithms/trajectory/ils.hpp` | `IteratedLocalSearch::{solve, solve_discrete, solve_permutation}` | Iterated Local Search with 2-opt + Or-opt local search & Double-Bridge kick |
 
 ### Evolutionary Algorithms (`algorithms/evolutionary/`)
 
@@ -50,8 +52,10 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | `algorithms/evolutionary/ga.hpp` | `GeneticAlgorithm::{solve, solve_continuous, solve_discrete, solve_permutation}` | $(\mu + \lambda)$ elitist GA (supports `BatchEvaluator`) |
 | `algorithms/evolutionary/cmaes.hpp` | `CMAES::solve_continuous` | Zero-dependency $(\mu/\mu_W, \lambda)$-CMA-ES with Jacobi eigendecomposition & `BatchEvaluator` |
 | `algorithms/evolutionary/de.hpp` | `DifferentialEvolution::solve_continuous` | `DEStrategy::{Rand1Bin, Best1Bin, CurrentToBest1Bin}` |
-| `algorithms/evolutionary/nsga2.hpp` | `NSGA2::{solve, solve_continuous, solve_discrete, solve_permutation}` | Fast non-dominated sorting, crowding distance, returns `MultiObjectiveResult` |
-| `algorithms/evolutionary/moead.hpp` | `MOEAD::{solve, solve_continuous, solve_discrete, solve_permutation}` | Decomposition-based MOEA (`Tchebycheff`, `WeightedSum`, `PBI`) with Das-Dennis weights |
+| `algorithms/evolutionary/lshade.hpp` | `LSHADE::solve_continuous` | Success-History Adaptive DE with external archive & linear population size reduction |
+| `algorithms/evolutionary/nsga2.hpp` | `NSGA2::{solve, solve_continuous, solve_discrete, solve_permutation, solve_mixed}` | Fast non-dominated sorting, crowding distance, Deb constrained dominance |
+| `algorithms/evolutionary/nsga3.hpp` | `NSGA3::{solve, solve_continuous, solve_discrete, solve_permutation, solve_mixed}` | Reference-direction niching many-objective EA, Deb constrained dominance |
+| `algorithms/evolutionary/moead.hpp` | `MOEAD::{solve, solve_continuous, solve_discrete, solve_permutation, solve_mixed}` | Decomposition-based MOEA (`Tchebycheff`, `WeightedSum`, `PBI`) + constrained replacement |
 | `algorithms/evolutionary/coeas.hpp` | `COEAS::{solve, solve_discrete, solve_permutation}` | Dual-population cooperative EA ($P_C$ strict + $P_D$ relaxed helper + archive) |
 
 ### Swarm Intelligence (`algorithms/swarm/`)
@@ -83,6 +87,7 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | `metrics/single_objective.hpp` | `metrics::summarize_runs`, `area_over_convergence`, `area_over_convergence_nfe`, `run_multi_seed` | Multi-seed statistics (`mean`, `std_dev`, `median`, `q25`, `q75`, `success_rate`, `ert`, `mean_evals`, `mean_ms`) and AOC |
 | `metrics/multi_objective.hpp` | `metrics::hypervolume_2d`, `hypervolume`, `gd`, `igd`, `igd_plus`, `spacing`, `spread`, `extract_objectives` | Exact $O(N \log N)$ 2D HV, Monte Carlo $M \ge 3$ HV, GD, IGD, IGD+, Spacing, and Spread |
 | `benchmarks/functions.hpp` | `benchmarks::{sphere, rastrigin, rosenbrock, ackley, griewank, schwefel, zdt1, zdt3, dtlz1, dtlz2, ...}` | Continuous & scalable multi-objective benchmarks with analytical reference fronts |
+| `benchmarks/engineering.hpp` | `benchmarks::engineering::{three_bar_truss, welded_beam, pressure_vessel, binh_korn, srn}` | Industrial constrained single-objective, mixed-integer, and bi-objective benchmarks |
 | `benchmarks/graph_generator.hpp` | `graph::{random_tree, random_graph, complete_graph, sparse_graph, bipartite_graph, weighted_complete_graph}` | Deterministic seeded graph and TSP distance matrix generators |
 
 ## Utilities & Visualization (`include/gacha/utilities/`)

@@ -2,6 +2,7 @@
 
 #include "concepts.hpp"
 #include "pareto.hpp"
+#include "stop.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -133,5 +134,47 @@ struct ConstrainedObjectives {
     }
     return pareto::strictly_dominates(a.objectives, b.objectives, eps);
 }
+
+/**
+ * @brief Combines a vector objective evaluator and violation evaluator into `ConstrainedObjectives`.
+ */
+template <typename ObjFn, typename ViolationFn>
+[[nodiscard]] inline auto make_constrained_mo_evaluator(ObjFn &&obj_fn, ViolationFn &&violation_fn) {
+    return [obj = std::forward<ObjFn>(obj_fn),
+            viol = std::forward<ViolationFn>(violation_fn)]<typename Genome>(const Genome &x)
+               requires std::invocable<const ObjFn &, const Genome &> &&
+                        std::invocable<const ViolationFn &, const Genome &>
+    {
+        return ConstrainedObjectives{pareto::CostVector(obj(x)), static_cast<double>(viol(x))};
+    };
+}
+
+namespace concepts {
+
+template <typename EvalFn, typename Genome>
+concept ConstrainedMultiObjectiveEvaluator =
+    std::invocable<EvalFn &, const Genome &> &&
+    std::convertible_to<std::invoke_result_t<EvalFn &, const Genome &>, ConstrainedObjectives>;
+
+template <typename EvalFn, typename Genome>
+concept AnyMultiObjectiveEvaluator =
+    MultiObjectiveEvaluator<EvalFn, Genome> || ConstrainedMultiObjectiveEvaluator<EvalFn, Genome>;
+
+} // namespace concepts
+
+namespace detail {
+
+template <typename EvalFn, typename Genome>
+[[nodiscard]] inline ConstrainedObjectives eval_mo_unified(EvalFn &fn,
+                                                           const Genome &g,
+                                                           StopTracker &tracker) {
+    if constexpr (concepts::ConstrainedMultiObjectiveEvaluator<EvalFn, Genome>) {
+        return tracker.evaluate(fn, g);
+    } else {
+        return ConstrainedObjectives{tracker.evaluate(fn, g), 0.0};
+    }
+}
+
+} // namespace detail
 
 } // namespace gacha

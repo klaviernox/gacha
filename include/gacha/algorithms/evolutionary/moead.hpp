@@ -2,6 +2,7 @@
 
 #include "../../core/bounds.hpp"
 #include "../../core/concepts.hpp"
+#include "../../core/constraints.hpp"
 #include "../../core/observer.hpp"
 #include "../../core/pareto.hpp"
 #include "../../core/result.hpp"
@@ -9,12 +10,13 @@
 #include "../../core/validation.hpp"
 #include "../../encoding/continuous.hpp"
 #include "../../encoding/discrete.hpp"
+#include "../../encoding/mixed.hpp"
 #include "../../encoding/permutation.hpp"
+#include "mo_common.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <limits>
 #include <numeric>
 #include <random>
 #include <utility>
@@ -29,14 +31,14 @@ enum class DecompositionMethod {
 };
 
 struct MOEADConfig : RunOptions {
-    int population_size = 100;       // Exact subproblem count for 2D; guides simplex divisions for >=3D
-    int neighbor_size = 20;          // Neighborhood size T
-    double neighbor_mating_prob = 0.9; // Probability delta of mating inside B(i)
-    int max_replacements = 2;        // Max neighbor replacements n_r per offspring
-    double pbi_theta = 5.0;          // Penalty factor theta for PBI decomposition
+    int population_size = 100;
+    int neighbor_size = 20;
+    double neighbor_mating_prob = 0.9;
+    int max_replacements = 2;
+    double pbi_theta = 5.0;
     DecompositionMethod method = DecompositionMethod::Tchebycheff;
     double crossover_rate = 0.9;
-    double mutation_rate = 0.0;      // <= 0 defaults to 0.2 (discrete/perm) or 1/dim (continuous)
+    double mutation_rate = 0.0; // <= 0 defaults to 0.2 (discrete/perm) or 1/dim (continuous)
     double eta_c = 20.0;
     double eta_m = 20.0;
     ContinuousBounds bounds{};
@@ -48,66 +50,6 @@ struct MOEADConfig : RunOptions {
 };
 
 namespace detail::moead {
-
-inline void simplex_rec(int m,
-                        int divisions,
-                        int remaining,
-                        int idx,
-                        std::vector<double> &cur,
-                        std::vector<pareto::CostVector> &out) {
-    if (idx == m - 1) {
-        cur[static_cast<std::size_t>(idx)] =
-            static_cast<double>(remaining) / static_cast<double>(divisions);
-        out.push_back(cur);
-        return;
-    }
-    for (int v = 0; v <= remaining; ++v) {
-        cur[static_cast<std::size_t>(idx)] =
-            static_cast<double>(v) / static_cast<double>(divisions);
-        simplex_rec(m, divisions, remaining - v, idx + 1, cur, out);
-    }
-}
-
-[[nodiscard]] inline std::vector<pareto::CostVector> generate_weights(int num_obj,
-                                                                      int target_pop) {
-    if (num_obj == 2) {
-        const int n = std::max(4, target_pop);
-        std::vector<pareto::CostVector> w(static_cast<std::size_t>(n), pareto::CostVector(2));
-        for (int i = 0; i < n; ++i) {
-            const double alpha = static_cast<double>(i) / static_cast<double>(n - 1);
-            w[static_cast<std::size_t>(i)][0] = alpha;
-            w[static_cast<std::size_t>(i)][1] = 1.0 - alpha;
-        }
-        return w;
-    }
-
-    // Choose integer simplex divisions H so C(H + M - 1, M - 1) is closest to target_pop.
-    auto binom = [](int n, int k) -> long long {
-        long long res = 1;
-        for (int i = 1; i <= k; ++i) {
-            res = res * (n - k + i) / i;
-        }
-        return res;
-    };
-    int best_h = 1;
-    long long best_diff = std::numeric_limits<long long>::max();
-    for (int h = 1; h <= 40; ++h) {
-        const long long cnt = binom(h + num_obj - 1, num_obj - 1);
-        const long long diff = std::abs(cnt - static_cast<long long>(target_pop));
-        if (diff < best_diff) {
-            best_diff = diff;
-            best_h = h;
-        }
-        if (cnt >= target_pop && diff > best_diff) {
-            break;
-        }
-    }
-
-    std::vector<pareto::CostVector> weights;
-    std::vector<double> cur(static_cast<std::size_t>(num_obj), 0.0);
-    simplex_rec(num_obj, best_h, best_h, 0, cur, weights);
-    return weights;
-}
 
 [[nodiscard]] inline double scalarize(const pareto::CostVector &f,
                                       const pareto::CostVector &w,
@@ -131,7 +73,6 @@ inline void simplex_rec(int m,
         return max_val;
     }
 
-    // Penalty-based Boundary Intersection (PBI)
     double w_norm = 0.0;
     double dot = 0.0;
     for (std::size_t j = 0; j < m; ++j) {
@@ -151,7 +92,8 @@ inline void simplex_rec(int m,
 } // namespace detail::moead
 
 /**
- * @brief Multi-Objective Evolutionary Algorithm based on Decomposition (MOEA/D).
+ * @brief Multi-Objective Evolutionary Algorithm based on Decomposition (MOEA/D)
+ *        supporting unconstrained and Deb-constrained evaluation.
  */
 class MOEAD {
   public:
@@ -162,7 +104,7 @@ class MOEAD {
               typename MutateFn,
               typename ObserverFn = NoopObserver>
         requires concepts::RngInitializer<InitFn, Genome> &&
-                 concepts::MultiObjectiveEvaluator<EvalFn, Genome> &&
+                 concepts::AnyMultiObjectiveEvaluator<EvalFn, Genome> &&
                  concepts::CrossoverOperator<CrossoverFn, Genome> &&
                  concepts::MutationOperator<MutateFn, Genome> &&
                  concepts::EpochObserver<ObserverFn, MOEpochSnapshot>
@@ -182,17 +124,16 @@ class MOEAD {
         std::mt19937 rng(config.seed);
         std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
 
-        // Probe first individual to determine objective dimension M
         Genome first_g = init_genome(rng);
-        pareto::CostVector first_obj = tracker.evaluate(evaluate_objectives, first_g);
-        const int num_obj = static_cast<int>(first_obj.size());
+        ConstrainedObjectives first_eval =
+            detail::eval_mo_unified(evaluate_objectives, first_g, tracker);
+        const int num_obj = static_cast<int>(first_eval.objectives.size());
         detail::require(num_obj >= 2, "MOEAD::solve: objective dimension must be >= 2");
 
-        const auto weights = detail::moead::generate_weights(num_obj, config.population_size);
+        const auto weights = detail::mo::generate_simplex_weights(num_obj, config.population_size);
         const int pop_n = static_cast<int>(weights.size());
         const int T = std::min(config.neighbor_size, pop_n);
 
-        // Build T-nearest neighborhood B(i) for each weight vector
         std::vector<std::vector<int>> neighbors(static_cast<std::size_t>(pop_n));
         for (int i = 0; i < pop_n; ++i) {
             std::vector<std::pair<double, int>> dists;
@@ -200,8 +141,9 @@ class MOEAD {
             for (int j = 0; j < pop_n; ++j) {
                 double d2 = 0.0;
                 for (int m = 0; m < num_obj; ++m) {
-                    const double diff = weights[static_cast<std::size_t>(i)][static_cast<std::size_t>(m)] -
-                                        weights[static_cast<std::size_t>(j)][static_cast<std::size_t>(m)];
+                    const double diff =
+                        weights[static_cast<std::size_t>(i)][static_cast<std::size_t>(m)] -
+                        weights[static_cast<std::size_t>(j)][static_cast<std::size_t>(m)];
                     d2 += diff * diff;
                 }
                 dists.emplace_back(d2, j);
@@ -209,16 +151,20 @@ class MOEAD {
             std::partial_sort(dists.begin(), dists.begin() + T, dists.end());
             neighbors[static_cast<std::size_t>(i)].reserve(static_cast<std::size_t>(T));
             for (int k = 0; k < T; ++k) {
-                neighbors[static_cast<std::size_t>(i)].push_back(dists[static_cast<std::size_t>(k)].second);
+                neighbors[static_cast<std::size_t>(i)].push_back(
+                    dists[static_cast<std::size_t>(k)].second);
             }
         }
 
         std::vector<Genome> pop;
         std::vector<pareto::CostVector> objs;
+        std::vector<double> viols;
         pop.reserve(static_cast<std::size_t>(pop_n));
         objs.reserve(static_cast<std::size_t>(pop_n));
+        viols.reserve(static_cast<std::size_t>(pop_n));
         pop.push_back(std::move(first_g));
-        objs.push_back(std::move(first_obj));
+        objs.push_back(std::move(first_eval.objectives));
+        viols.push_back(first_eval.violation);
 
         pareto::CostVector ideal = objs.front();
         for (int i = 1; i < pop_n; ++i) {
@@ -226,15 +172,16 @@ class MOEAD {
                 break;
             }
             Genome g = init_genome(rng);
-            pareto::CostVector o = tracker.evaluate(evaluate_objectives, g);
-            detail::require(static_cast<int>(o.size()) == num_obj,
+            ConstrainedObjectives res = detail::eval_mo_unified(evaluate_objectives, g, tracker);
+            detail::require(static_cast<int>(res.objectives.size()) == num_obj,
                             "MOEAD::solve: inconsistent objective vector size");
             for (int m = 0; m < num_obj; ++m) {
-                ideal[static_cast<std::size_t>(m)] =
-                    std::min(ideal[static_cast<std::size_t>(m)], o[static_cast<std::size_t>(m)]);
+                ideal[static_cast<std::size_t>(m)] = std::min(
+                    ideal[static_cast<std::size_t>(m)], res.objectives[static_cast<std::size_t>(m)]);
             }
             pop.push_back(std::move(g));
-            objs.push_back(std::move(o));
+            objs.push_back(std::move(res.objectives));
+            viols.push_back(res.violation);
         }
 
         const int active_n = static_cast<int>(pop.size());
@@ -295,11 +242,12 @@ class MOEAD {
                     child = mutate(child, rng);
                 }
 
-                pareto::CostVector child_obj = tracker.evaluate(evaluate_objectives, child);
+                ConstrainedObjectives child_res =
+                    detail::eval_mo_unified(evaluate_objectives, child, tracker);
                 for (int m = 0; m < num_obj; ++m) {
                     ideal[static_cast<std::size_t>(m)] =
                         std::min(ideal[static_cast<std::size_t>(m)],
-                                 child_obj[static_cast<std::size_t>(m)]);
+                                 child_res.objectives[static_cast<std::size_t>(m)]);
                 }
 
                 std::vector<int> update_pool;
@@ -317,13 +265,26 @@ class MOEAD {
                         continue;
                     }
                     const std::size_t sj = static_cast<std::size_t>(j);
-                    const double f_child = detail::moead::scalarize(
-                        child_obj, weights[sj], ideal, config.method, config.pbi_theta);
-                    const double f_cur = detail::moead::scalarize(
-                        objs[sj], weights[sj], ideal, config.method, config.pbi_theta);
-                    if (f_child <= f_cur) {
+                    const bool c_feas = child_res.is_feasible();
+                    const bool j_feas = viols[sj] <= 0.0;
+
+                    bool should_replace = false;
+                    if (c_feas && !j_feas) {
+                        should_replace = true;
+                    } else if (!c_feas && !j_feas) {
+                        should_replace = (child_res.violation < viols[sj]);
+                    } else if (c_feas && j_feas) {
+                        const double f_child = detail::moead::scalarize(
+                            child_res.objectives, weights[sj], ideal, config.method, config.pbi_theta);
+                        const double f_cur = detail::moead::scalarize(
+                            objs[sj], weights[sj], ideal, config.method, config.pbi_theta);
+                        should_replace = (f_child <= f_cur);
+                    }
+
+                    if (should_replace) {
                         pop[sj] = child;
-                        objs[sj] = child_obj;
+                        objs[sj] = child_res.objectives;
+                        viols[sj] = child_res.violation;
                         ++replaced;
                         if (replaced >= config.max_replacements) {
                             break;
@@ -333,7 +294,21 @@ class MOEAD {
             }
 
             if (config.record_history || !is_noop_observer_v<ObserverFn>) {
-                auto nd = pareto::filter_nondominated(objs);
+                std::vector<detail::mo::MOIndividual<Genome>> tmp_pop;
+                tmp_pop.reserve(static_cast<std::size_t>(active_n));
+                for (int i = 0; i < active_n; ++i) {
+                    const std::size_t si = static_cast<std::size_t>(i);
+                    tmp_pop.push_back(
+                        detail::mo::MOIndividual<Genome>{pop[si], objs[si], viols[si], 0, 0.0});
+                }
+                auto fronts = detail::mo::fast_nondominated_sort(tmp_pop);
+                std::vector<pareto::CostVector> nd;
+                if (!fronts.empty()) {
+                    for (int idx : fronts.front()) {
+                        nd.push_back(tmp_pop[static_cast<std::size_t>(idx)].objectives);
+                    }
+                    std::sort(nd.begin(), nd.end(), pareto::LexCostLess{});
+                }
                 if constexpr (!is_noop_observer_v<ObserverFn>) {
                     observer(MOEpochSnapshot{epoch, tracker.eval_count(), nd});
                 }
@@ -353,34 +328,15 @@ class MOEAD {
             }
         }
 
-        // Extract unique non-dominated solutions from final subproblem population
-        std::vector<ParetoSolution<Genome>> front;
+        std::vector<detail::mo::MOIndividual<Genome>> final_pop;
+        final_pop.reserve(static_cast<std::size_t>(active_n));
         for (int i = 0; i < active_n; ++i) {
             const std::size_t si = static_cast<std::size_t>(i);
-            bool dominated = false;
-            bool duplicate = false;
-            for (const auto &existing : front) {
-                if (existing.objectives == objs[si]) {
-                    duplicate = true;
-                    break;
-                }
-                if (pareto::strictly_dominates(existing.objectives, objs[si])) {
-                    dominated = true;
-                    break;
-                }
-            }
-            if (dominated || duplicate) {
-                continue;
-            }
-            std::erase_if(front, [&](const ParetoSolution<Genome> &e) {
-                return pareto::strictly_dominates(objs[si], e.objectives);
-            });
-            front.push_back(ParetoSolution<Genome>{pop[si], objs[si], 0.0});
+            final_pop.push_back(
+                detail::mo::MOIndividual<Genome>{pop[si], objs[si], viols[si], 0, 0.0});
         }
-        std::sort(front.begin(), front.end(),
-                  [](const ParetoSolution<Genome> &a, const ParetoSolution<Genome> &b) {
-                      return pareto::LexCostLess{}(a.objectives, b.objectives);
-                  });
+        detail::mo::fast_nondominated_sort(final_pop);
+        auto front = detail::mo::extract_rank0_front(final_pop);
 
         return MultiObjectiveResult<Genome>{std::move(front),
                                             total_epochs,
@@ -392,7 +348,7 @@ class MOEAD {
     }
 
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::MultiObjectiveObjective<EvalFn> &&
+        requires concepts::AnyMultiObjectiveEvaluator<EvalFn, std::vector<double>> &&
                  concepts::EpochObserver<ObserverFn, MOEpochSnapshot>
     static MultiObjectiveResult<std::vector<double>> solve_continuous(
         int dimension,
@@ -435,7 +391,7 @@ class MOEAD {
     }
 
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::MultiObjectiveObjective<EvalFn> &&
+        requires concepts::AnyMultiObjectiveEvaluator<EvalFn, std::vector<double>> &&
                  concepts::EpochObserver<ObserverFn, MOEpochSnapshot>
     static MultiObjectiveResult<std::vector<double>> solve_continuous(
         int dimension,
@@ -454,7 +410,7 @@ class MOEAD {
     }
 
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::MultiObjectiveEvaluator<EvalFn, std::vector<int>> &&
+        requires concepts::AnyMultiObjectiveEvaluator<EvalFn, std::vector<int>> &&
                  concepts::EpochObserver<ObserverFn, MOEpochSnapshot>
     static MultiObjectiveResult<std::vector<int>> solve_permutation(
         int n,
@@ -484,7 +440,7 @@ class MOEAD {
     }
 
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::MultiObjectiveEvaluator<EvalFn, std::vector<int>> &&
+        requires concepts::AnyMultiObjectiveEvaluator<EvalFn, std::vector<int>> &&
                  concepts::EpochObserver<ObserverFn, MOEpochSnapshot>
     static MultiObjectiveResult<std::vector<int>> solve_discrete(
         int dimension,
@@ -515,6 +471,51 @@ class MOEAD {
                                        config,
                                        false,
                                        std::forward<ObserverFn>(observer));
+    }
+
+    /**
+     * @brief Mixed-integer multi-objective MOEA/D over a heterogeneous @p MixedSpace.
+     */
+    template <typename EvalFn, typename ObserverFn = NoopObserver>
+        requires concepts::AnyMultiObjectiveEvaluator<EvalFn, encoding::MixedGenome> &&
+                 concepts::EpochObserver<ObserverFn, MOEpochSnapshot>
+    static MultiObjectiveResult<encoding::MixedGenome> solve_mixed(
+        const encoding::MixedSpace &space,
+        EvalFn &&evaluate_objectives,
+        const MOEADConfig &config = {},
+        ObserverFn &&observer = {}) {
+        space.validate();
+        const double cont_prob =
+            (space.continuous_dim() > 0)
+                ? ((config.mutation_rate > 0.0)
+                       ? config.mutation_rate
+                       : 1.0 / static_cast<double>(space.continuous_dim()))
+                : 0.0;
+        const double disc_prob =
+            (space.discrete_dim() > 0)
+                ? ((config.mutation_rate > 0.0)
+                       ? config.mutation_rate
+                       : 1.0 / static_cast<double>(space.discrete_dim()))
+                : 0.0;
+
+        auto init_fn = [&space](std::mt19937 &rng) { return encoding::random_mixed(space, rng); };
+        auto crossover_fn = [&space, eta_c = config.eta_c](const encoding::MixedGenome &a,
+                                                           const encoding::MixedGenome &b,
+                                                           std::mt19937 &rng) {
+            return encoding::mixed_crossover(a, b, space, eta_c, rng);
+        };
+        auto mutate_fn = [&space, cont_prob, disc_prob, eta_m = config.eta_m](
+                             const encoding::MixedGenome &g, std::mt19937 &rng) {
+            return encoding::mixed_mutate(g, space, cont_prob, disc_prob, eta_m, rng);
+        };
+
+        return solve<encoding::MixedGenome>(init_fn,
+                                            std::forward<EvalFn>(evaluate_objectives),
+                                            crossover_fn,
+                                            mutate_fn,
+                                            config,
+                                            true,
+                                            std::forward<ObserverFn>(observer));
     }
 };
 

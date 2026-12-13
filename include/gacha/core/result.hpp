@@ -39,6 +39,11 @@ struct ParetoSolution {
     Genome genome;
     pareto::CostVector objectives;
     double crowding_distance = 0.0;
+    double violation = 0.0;
+
+    [[nodiscard]] constexpr bool is_feasible(double tol = 0.0) const noexcept {
+        return violation <= tol;
+    }
 };
 
 /**
