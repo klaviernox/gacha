@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../core/batch_eval.hpp"
 #include "../../core/bounds.hpp"
 #include "../../core/concepts.hpp"
 #include "../../core/observer.hpp"
@@ -66,12 +67,15 @@ bool step_woa_swarm(std::vector<WhaleAgent<Coord, Score>> &whales,
     std::uniform_int_distribution<int> pop_dist(0, pop_size - 1);
 
     bool improved = false;
+    const std::size_t max_batch = tracker.remaining_budget(whales.size());
+    if (max_batch == 0) {
+        return false;
+    }
 
-    for (int i = 0; i < pop_size; ++i) {
-        if (tracker.budget_exhausted()) {
-            break;
-        }
-        auto &w = whales[static_cast<std::size_t>(i)];
+    std::vector<std::vector<Coord>> batch_pos(max_batch);
+    for (std::size_t si = 0; si < max_batch; ++si) {
+        const int i = static_cast<int>(si);
+        auto &w = whales[si];
         const double r1 = unit_dist(rng);
         const double r2 = unit_dist(rng);
         const double A = 2.0 * a * r1 - a;
@@ -119,9 +123,15 @@ bool step_woa_swarm(std::vector<WhaleAgent<Coord, Score>> &whales,
         }
 
         repair(w.pos);
-        w.score = tracker.evaluate(evaluate, w.pos);
-        if (is_better(w.score, best.score)) {
-            best = w;
+        batch_pos[si] = w.pos;
+    }
+
+    std::vector<Score> batch_scores;
+    evaluate_batch(evaluate, std::span<const std::vector<Coord>>(batch_pos), batch_scores, tracker);
+    for (std::size_t si = 0; si < max_batch; ++si) {
+        whales[si].score = batch_scores[si];
+        if (is_better(whales[si].score, best.score)) {
+            best = whales[si];
             improved = true;
         }
     }
@@ -152,16 +162,24 @@ OptimizationResult<std::vector<Coord>, Score> run_woa_core(InitFn &&init_pos,
     WhaleAgent<Coord, Score> best{};
     bool has_best = false;
 
+    std::vector<std::vector<Coord>> init_pos_batch;
+    init_pos_batch.reserve(whales.size());
     for (auto &w : whales) {
         w.pos = init_pos(rng);
         repair(w.pos);
-        w.score = tracker.evaluate(evaluate, w.pos);
-        if (!has_best || is_better(w.score, best.score)) {
+        init_pos_batch.push_back(w.pos);
+    }
+    const std::size_t init_cap = tracker.remaining_budget(init_pos_batch.size());
+    std::vector<Score> init_scores;
+    evaluate_batch(evaluate,
+                   std::span<const std::vector<Coord>>(init_pos_batch.data(), init_cap),
+                   init_scores,
+                   tracker);
+    for (std::size_t i = 0; i < init_cap; ++i) {
+        whales[i].score = init_scores[i];
+        if (!has_best || is_better(whales[i].score, best.score)) {
             has_best = true;
-            best = w;
-        }
-        if (tracker.budget_exhausted()) {
-            break;
+            best = whales[i];
         }
     }
 
@@ -237,7 +255,8 @@ OptimizationResult<std::vector<Coord>, Score> run_woa_core(InitFn &&init_pos,
 class WhaleOptimization {
   public:
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::ContinuousObjective<EvalFn> &&
+        requires (concepts::ContinuousObjective<EvalFn> ||
+                  concepts::BatchEvaluator<EvalFn, std::vector<double>>) &&
                  concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
@@ -265,7 +284,8 @@ class WhaleOptimization {
     }
 
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::ContinuousObjective<EvalFn> &&
+        requires (concepts::ContinuousObjective<EvalFn> ||
+                  concepts::BatchEvaluator<EvalFn, std::vector<double>>) &&
                  concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,

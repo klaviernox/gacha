@@ -1176,16 +1176,27 @@
         drawConvergenceChart($("contConvCanvas"), [], {});
         return;
       }
-      const frames = res.frames || [];
-      const fr = frames[Math.min(contState.frameIdx, frames.length - 1)];
-      const activePts = fr ? fr.front : res.front;
-      const allPts = [...(res.reference || []), ...(activePts || [])];
+      const is3d = res.problem === "dtlz2";
+      const [ax0, ax1] = is3d ? $("nsgaProj").value.split(",").map(Number) : [0, 1];
+      const axisNames = ["f1", "f2", "f3"];
+      const moSolvers = res.solvers && res.solvers.length > 0
+        ? res.solvers
+        : [{ id: "nsga2", name: res.solver || "NSGA-II", front: res.front, frames: res.frames }];
+
+      const solverActivePts = moSolvers.map((s) => {
+        const sFrames = s.frames || [];
+        const sFr = sFrames.length > 0 ? sFrames[Math.min(contState.frameIdx, sFrames.length - 1)] : null;
+        return { solver: s, pts: sFr ? sFr.front : (s.front || []), step: sFr ? sFr.step : "-" };
+      });
+      const allPts = [...(res.reference || [])];
+      solverActivePts.forEach((item) => allPts.push(...item.pts));
+
       let xMin = 0, xMax = 1, yMin = -0.8, yMax = 1.2;
       if (allPts.length > 0) {
-        xMin = Math.min(...allPts.map((p) => p[0]));
-        xMax = Math.max(...allPts.map((p) => p[0]));
-        yMin = Math.min(...allPts.map((p) => p[1]));
-        yMax = Math.max(...allPts.map((p) => p[1]));
+        xMin = Math.min(...allPts.map((p) => p[ax0] ?? 0));
+        xMax = Math.max(...allPts.map((p) => p[ax0] ?? 0));
+        yMin = Math.min(...allPts.map((p) => p[ax1] ?? 0));
+        yMax = Math.max(...allPts.map((p) => p[ax1] ?? 0));
         const dx = Math.max(0.1, (xMax - xMin) * 0.08);
         const dy = Math.max(0.1, (yMax - yMin) * 0.08);
         xMin -= dx; xMax += dx; yMin -= dy; yMax += dy;
@@ -1193,31 +1204,70 @@
       const mapX = (x) => padL + ((x - xMin) / (xMax - xMin)) * pw;
       const mapY = (y) => padT + ph - ((y - yMin) / (yMax - yMin)) * ph;
 
-      (res.reference || []).forEach(([x, y]) => {
+      (res.reference || []).forEach((p) => {
         ctx.beginPath();
-        ctx.arc(mapX(x), mapY(y), 2.1, 0, Math.PI * 2);
+        ctx.arc(mapX(p[ax0] ?? 0), mapY(p[ax1] ?? 0), 2.0, 0, Math.PI * 2);
         ctx.fillStyle = "#94a3b8";
         ctx.fill();
       });
-      (activePts || []).forEach(([x, y]) => {
-        ctx.beginPath();
-        ctx.arc(mapX(x), mapY(y), 4.2, 0, Math.PI * 2);
-        ctx.fillStyle = "#2563eb";
-        ctx.fill();
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      solverActivePts.forEach((item, sIdx) => {
+        const color = PALETTE[sIdx % PALETTE.length];
+        item.pts.forEach((p) => {
+          ctx.beginPath();
+          ctx.arc(mapX(p[ax0] ?? 0), mapY(p[ax1] ?? 0), 4.0, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+        });
       });
-      $("contPlaybackLabel").textContent = `Epoch ${fr ? fr.step : "-"} · |PF|=${(activePts || []).length}`;
-      // Draw front snapshot error chart (blank right chart or simple spread)
+
+      // Axis labels & multi-solver legend
+      ctx.fillStyle = "#475569";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(axisNames[ax0], padL + pw * 0.5, H - 8);
+      ctx.save();
+      ctx.translate(15, padT + ph * 0.5);
+      ctx.rotate(-Math.PI * 0.5);
+      ctx.fillText(axisNames[ax1], 0, 0);
+      ctx.restore();
+
+      let legY = padT + 14;
+      const legX = padL + pw - 96;
+      ctx.textAlign = "left";
+      ctx.font = "11px sans-serif";
+      ctx.fillStyle = "#64748b";
+      ctx.fillText("PF* Reference", legX + 12, legY);
+      ctx.beginPath();
+      ctx.arc(legX + 4, legY - 4, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fill();
+      legY += 16;
+      moSolvers.forEach((s, sIdx) => {
+        const color = PALETTE[sIdx % PALETTE.length];
+        ctx.fillStyle = "#0f172a";
+        ctx.fillText(s.name, legX + 12, legY);
+        ctx.beginPath();
+        ctx.arc(legX + 4, legY - 4, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        legY += 16;
+      });
+
+      const lead = solverActivePts[0];
+      const stepTxt = lead ? lead.step : "-";
+      $("contPlaybackLabel").textContent = `Epoch ${stepTxt} · ${moSolvers.length} MOEA(s)`;
+      const maxFrames = Math.max(1, ...moSolvers.map((s) => (s.frames || []).length));
       drawConvergenceChart(
         $("contConvCanvas"),
-        [{
-          label: "Front Size",
-          values: frames.map((f) => f.front.length),
-          color: "#2563eb",
-        }],
-        { logY: false, cursorFrac: contState.frameIdx / Math.max(1, frames.length - 1) }
+        moSolvers.map((s, i) => ({
+          label: `${s.name} |PF|`,
+          values: (s.frames || []).map((f) => f.front.length),
+          color: PALETTE[i % PALETTE.length],
+        })),
+        { logY: false, cursorFrac: contState.frameIdx / Math.max(1, maxFrames - 1) }
       );
     } else if (contState.mode === "minball") {
       ctx.fillStyle = "#f8fafc";
@@ -1304,6 +1354,13 @@
 
   $("contFunc").addEventListener("change", () => {
     if (contState.mode === "landscape") drawContinuousView();
+  });
+  $("nsgaProblem").addEventListener("change", () => {
+    $("nsgaProjWrap").hidden = $("nsgaProblem").value !== "dtlz2";
+    if (contState.mode === "nsga2") drawContinuousView();
+  });
+  $("nsgaProj").addEventListener("change", () => {
+    if (contState.mode === "nsga2") drawContinuousView();
   });
   $("contLogY").addEventListener("change", drawContinuousView);
   $("mbPresetRandom").addEventListener("click", () => setMinBallPreset("random"));
@@ -1450,8 +1507,13 @@
         })
         .catch((err) => showError(err.message));
     } else if (contState.mode === "nsga2") {
+      const solvers = Array.from(document.querySelectorAll("#nsgaSolverChecks input:checked")).map((c) => c.value);
+      if (solvers.length === 0) {
+        showError("Select at least one multi-objective solver.");
+        return;
+      }
       runWorkerTask("solveNsga2", {
-        solver: $("nsgaSolver").value,
+        solvers,
         problem: $("nsgaProblem").value,
         dim: parseInt($("nsgaDim").value, 10) || 10,
         population_size: parseInt($("nsgaPop").value, 10) || 80,
@@ -1460,25 +1522,37 @@
       })
         .then((res) => {
           contState.nsgaResult = res;
-          const frames = res.frames || [];
-          $("contPlaybackSlider").disabled = frames.length <= 1;
-          $("contPlayBtn").disabled = frames.length <= 1;
-          $("contPlaybackSlider").max = String(Math.max(0, frames.length - 1));
-          contState.frameIdx = Math.max(0, frames.length - 1);
+          contState.replaySolverIdx = 0;
+          const moSolvers = res.solvers && res.solvers.length > 0 ? res.solvers : [res];
+          const maxFrames = Math.max(0, ...moSolvers.map((s) => (s.frames || []).length));
+          $("contPlaybackSlider").disabled = maxFrames <= 1;
+          $("contPlayBtn").disabled = maxFrames <= 1;
+          $("contPlaybackSlider").max = String(Math.max(0, maxFrames - 1));
+          contState.frameIdx = Math.max(0, maxFrames - 1);
           $("contPlaybackSlider").value = String(contState.frameIdx);
           $("btnExportContSvg").disabled = false;
-          const solverName = res.solver || "NSGA-II";
+
+          const bestHvItem = moSolvers.reduce((best, cur) => (cur.hv > best.hv ? cur : best), moSolvers[0]);
           $("contMetrics").innerHTML =
-            `<strong>${solverName} (${res.problem.toUpperCase()}, ${res.dim}D)</strong> · ` +
-            `|PF|: <strong>${res.front_size}</strong> · HV: <strong>${formatNum(res.hv)}</strong> · ` +
-            `IGD+: <strong>${formatNum(res.igd_plus)}</strong> · Spacing: <strong>${formatNum(res.spacing)}</strong>`;
-          populateContTable([{
-            name: `${solverName} (${res.problem.toUpperCase()})`,
-            color: PALETTE[0],
-            metric: `HV=${formatNum(res.hv)} | IGD+=${formatNum(res.igd_plus)}`,
-            steps: `${res.front_size} pts`,
-            timeMs: res.time_ms,
-          }]);
+            `<strong>${res.problem.toUpperCase()} (${res.dim}D)</strong> · ` +
+            `Best HV: <strong>${bestHvItem.name} (${formatNum(bestHvItem.hv)})</strong> · ` +
+            `IGD+: <strong>${formatNum(bestHvItem.igd_plus)}</strong>`;
+
+          populateContTable(
+            moSolvers.map((s, i) => ({
+              name: `${s.name || s.solver}`,
+              color: PALETTE[i % PALETTE.length],
+              metric: `HV=${formatNum(s.hv)} | IGD+=${formatNum(s.igd_plus)} | Sp=${formatNum(s.spacing)}`,
+              steps: `${s.front_size} pts`,
+              timeMs: s.time_ms,
+              onClick: () => {
+                contState.replaySolverIdx = i;
+                document.querySelectorAll("#contTable tbody tr").forEach((r, rIdx) => {
+                  r.classList.toggle("selected", rIdx === i);
+                });
+              },
+            }))
+          );
           drawContinuousView();
         })
         .catch((err) => showError(err.message));
@@ -1550,12 +1624,14 @@
       });
     } else if (contState.mode === "nsga2" && contState.nsgaResult) {
       const res = contState.nsgaResult;
-      const solverName = res.solver || "NSGA-II";
+      const moSolvers = res.solvers && res.solvers.length > 0 ? res.solvers : [res];
+      const chosen = moSolvers[contState.replaySolverIdx] || moSolvers[0];
+      const solverName = chosen.name || chosen.solver || "NSGA-II";
       downloadSvg(`gacha_${solverName.toLowerCase().replace(/[^a-z0-9]+/g, "")}_${res.problem}.svg`, {
         kind: "pareto",
         title: `${solverName} on ${res.dim}D ${res.problem.toUpperCase()} Pareto Front`,
         solver_label: solverName,
-        points: res.front,
+        points: chosen.front,
         reference: res.reference,
       });
     } else if (contState.mode === "minball" && contState.minBallResult) {

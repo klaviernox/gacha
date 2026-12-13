@@ -359,24 +359,32 @@
           <div id="ctrl-nsga2" hidden>
             <div class="control-row">
               <div class="field">
-                <label for="nsgaSolver">MOEA Solver</label>
-                <select id="nsgaSolver">
-                  <option value="nsga2" selected>NSGA-II (Crowding)</option>
-                  <option value="moead">MOEA/D (Tchebycheff)</option>
-                  <option value="nsga3">NSGA-III (Ref-Dirs)</option>
-                </select>
-              </div>
-              <div class="field">
                 <label for="nsgaProblem">Benchmark</label>
                 <select id="nsgaProblem">
                   <option value="zdt3" selected>ZDT3 (Disconnected)</option>
                   <option value="zdt1">ZDT1 (Convex)</option>
-                  <option value="dtlz2">DTLZ2 (3D f1-f2 Proj)</option>
+                  <option value="dtlz2">DTLZ2 (3D Sphere)</option>
                 </select>
               </div>
               <div class="field">
                 <label for="nsgaDim">Dimension</label>
                 <input type="number" id="nsgaDim" value="10" min="2" max="30" />
+              </div>
+              <div class="field" id="nsgaProjWrap" hidden>
+                <label for="nsgaProj">3D Projection</label>
+                <select id="nsgaProj">
+                  <option value="0,1" selected>(f1, f2)</option>
+                  <option value="0,2">(f1, f3)</option>
+                  <option value="1,2">(f2, f3)</option>
+                </select>
+              </div>
+            </div>
+            <div class="control-group">
+              <label>MOEA Solvers to Compare</label>
+              <div class="solver-checks" id="nsgaSolverChecks">
+                <label class="check-line"><input type="checkbox" value="nsga2" checked /><span>NSGA-II (Crowding)</span></label>
+                <label class="check-line"><input type="checkbox" value="moead" checked /><span>MOEA/D (Decomp)</span></label>
+                <label class="check-line"><input type="checkbox" value="nsga3" checked /><span>NSGA-III (Ref-Dirs)</span></label>
               </div>
             </div>
             <div class="control-row">

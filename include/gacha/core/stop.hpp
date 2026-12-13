@@ -85,6 +85,15 @@ class StopTracker {
         return opts_.max_evals > 0 && eval_count_ >= opts_.max_evals;
     }
 
+    [[nodiscard]] std::size_t remaining_budget(std::size_t requested) const noexcept {
+        if (opts_.max_evals == 0) {
+            return requested;
+        }
+        return (eval_count_ >= opts_.max_evals)
+                   ? 0u
+                   : std::min(requested, opts_.max_evals - eval_count_);
+    }
+
     [[nodiscard]] bool epoch_limit_reached(int epoch) const noexcept {
         return opts_.max_epochs > 0 && epoch >= opts_.max_epochs;
     }

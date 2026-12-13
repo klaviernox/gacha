@@ -39,7 +39,7 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 
 | Header | Main API | Notes |
 |---|---|---|
-| `algorithms/trajectory/sa.hpp` | `SimulatedAnnealing::{solve, refine, solve_continuous, solve_discrete, solve_permutation}` | Zero-overhead templated cooling schedules (`cooling::exponential`, `linear`, `inverse`, `quick`, `logarithmic`) |
+| `algorithms/trajectory/sa.hpp` | `SimulatedAnnealing::{solve, refine, solve_continuous, solve_discrete, solve_permutation, solve_mixed}` | Zero-overhead templated cooling schedules (`cooling::exponential`, `linear`, `inverse`, `quick`, `logarithmic`) |
 | `algorithms/trajectory/tabu.hpp` | `TabuSearch::{solve, solve_discrete, solve_permutation}` | Adaptive full/sampled neighborhood exploration with aspiration criterion |
 | `algorithms/trajectory/lns.hpp` | `LargeNeighborhoodSearch::{solve, solve_discrete, solve_permutation}` | Destroy-and-Repair local search with ruin-and-reinsert + 2-opt |
 | `algorithms/trajectory/alns.hpp` | `ALNS::{solve, solve_discrete, solve_permutation}` | Adaptive LNS with roulette-wheel operator weights & HillClimbing/SA/RTR acceptance |
@@ -49,10 +49,10 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 
 | Header | Main API | Notes |
 |---|---|---|
-| `algorithms/evolutionary/ga.hpp` | `GeneticAlgorithm::{solve, solve_continuous, solve_discrete, solve_permutation}` | $(\mu + \lambda)$ elitist GA (supports `BatchEvaluator`) |
+| `algorithms/evolutionary/ga.hpp` | `GeneticAlgorithm::{solve, solve_continuous, solve_discrete, solve_permutation, solve_mixed}` | $(\mu + \lambda)$ elitist GA (supports `BatchEvaluator`) |
 | `algorithms/evolutionary/cmaes.hpp` | `CMAES::solve_continuous` | Zero-dependency $(\mu/\mu_W, \lambda)$-CMA-ES with Jacobi eigendecomposition & `BatchEvaluator` |
-| `algorithms/evolutionary/de.hpp` | `DifferentialEvolution::solve_continuous` | `DEStrategy::{Rand1Bin, Best1Bin, CurrentToBest1Bin}` |
-| `algorithms/evolutionary/lshade.hpp` | `LSHADE::solve_continuous` | Success-History Adaptive DE with external archive & linear population size reduction |
+| `algorithms/evolutionary/de.hpp` | `DifferentialEvolution::solve_continuous` | `DEStrategy::{Rand1Bin, Best1Bin, CurrentToBest1Bin}` (supports `BatchEvaluator`) |
+| `algorithms/evolutionary/lshade.hpp` | `LSHADE::solve_continuous` | Success-History Adaptive DE with external archive & linear population size reduction (`BatchEvaluator`) |
 | `algorithms/evolutionary/nsga2.hpp` | `NSGA2::{solve, solve_continuous, solve_discrete, solve_permutation, solve_mixed}` | Fast non-dominated sorting, crowding distance, Deb constrained dominance |
 | `algorithms/evolutionary/nsga3.hpp` | `NSGA3::{solve, solve_continuous, solve_discrete, solve_permutation, solve_mixed}` | Reference-direction niching many-objective EA, Deb constrained dominance |
 | `algorithms/evolutionary/moead.hpp` | `MOEAD::{solve, solve_continuous, solve_discrete, solve_permutation, solve_mixed}` | Decomposition-based MOEA (`Tchebycheff`, `WeightedSum`, `PBI`) + constrained replacement |
@@ -62,8 +62,8 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 
 | Header | Main API | Notes |
 |---|---|---|
-| `algorithms/swarm/pso.hpp` | `ParticleSwarm::{solve_continuous, solve_discrete}` | Unified continuous & discrete PSO kernel |
-| `algorithms/swarm/woa.hpp` | `WhaleOptimization::{solve_continuous, solve_discrete}` | Unified continuous & discrete Whale Optimization kernel |
+| `algorithms/swarm/pso.hpp` | `ParticleSwarm::{solve_continuous, solve_discrete}` | Unified continuous & discrete PSO kernel (supports `BatchEvaluator`) |
+| `algorithms/swarm/woa.hpp` | `WhaleOptimization::{solve_continuous, solve_discrete}` | Unified continuous & discrete Whale Optimization kernel (supports `BatchEvaluator`) |
 | `algorithms/swarm/aco.hpp` | `AntColony::{solve_permutation, heuristic_from_costs}` | Rank-Based Ant System for permutation optimization |
 
 ### Hybrids (`algorithms/hybrids/`)
