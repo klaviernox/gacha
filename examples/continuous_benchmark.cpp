@@ -1,12 +1,16 @@
+#include "gacha/algorithms/evolutionary/cmaes.hpp"
 #include "gacha/algorithms/evolutionary/de.hpp"
 #include "gacha/algorithms/evolutionary/ga.hpp"
+#include "gacha/algorithms/evolutionary/lshade.hpp"
 #include "gacha/algorithms/swarm/pso.hpp"
 #include "gacha/algorithms/swarm/woa.hpp"
 #include "gacha/algorithms/trajectory/sa.hpp"
 #include "gacha/benchmarks/functions.hpp"
+#include "gacha/metrics/experiment.hpp"
 #include "gacha/utilities/svg.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
 #include <functional>
 #include <iomanip>
@@ -27,26 +31,32 @@ struct FunctionSpec {
 
 int main(int argc, char **argv) {
     int dim = 10;
-    int max_epochs = 400;
+    std::size_t max_evals = 15000;
+    int num_runs = 5;
     std::uint32_t seed = 42;
     std::string csv_path;
     std::string svg_path;
-    std::string csv_func = "rastrigin";
+    std::string boxplot_path;
+    std::string target_func = "rastrigin";
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--dim" && i + 1 < argc) {
             dim = std::stoi(argv[++i]);
-        } else if (arg == "--epochs" && i + 1 < argc) {
-            max_epochs = std::stoi(argv[++i]);
+        } else if (arg == "--evals" && i + 1 < argc) {
+            max_evals = static_cast<std::size_t>(std::stoull(argv[++i]));
+        } else if (arg == "--runs" && i + 1 < argc) {
+            num_runs = std::stoi(argv[++i]);
         } else if (arg == "--seed" && i + 1 < argc) {
             seed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
         } else if (arg == "--csv" && i + 1 < argc) {
             csv_path = argv[++i];
         } else if (arg == "--svg" && i + 1 < argc) {
             svg_path = argv[++i];
+        } else if (arg == "--boxplot" && i + 1 < argc) {
+            boxplot_path = argv[++i];
         } else if (arg == "--func" && i + 1 < argc) {
-            csv_func = argv[++i];
+            target_func = argv[++i];
         }
     }
 
@@ -55,130 +65,157 @@ int main(int argc, char **argv) {
         {"rastrigin", -5.12, 5.12, gacha::benchmarks::rastrigin},
         {"rosenbrock", -5.0, 10.0, gacha::benchmarks::rosenbrock},
         {"ackley", -32.768, 32.768, gacha::benchmarks::ackley},
+        {"griewank", -600.0, 600.0, gacha::benchmarks::griewank},
+        {"schwefel", -500.0, 500.0, gacha::benchmarks::schwefel},
     };
 
-    std::cout << "Continuous Benchmark (dim=" << dim << ", max_epochs=" << max_epochs
-              << ", unified bounded API)\n";
-    std::cout << std::left << std::setw(13) << "Function" << std::setw(14) << "PSO(clamp)"
-              << std::setw(14) << "WOA(reflect)" << std::setw(14) << "DE/rand/1"
-              << std::setw(14) << "DE/best/1" << std::setw(14) << "GA(SBX)"
-              << std::setw(14) << "SA(clamp)" << "\n";
-    std::cout << std::string(97, '-') << "\n";
+    std::cout << "Continuous Benchmark (dim=" << dim << ", max_evals=" << max_evals
+              << ", runs=" << num_runs << ")\n\n";
 
-    std::vector<double> pso_hist;
-    std::vector<double> woa_hist;
-    std::vector<double> der_hist;
-    std::vector<double> deb_hist;
-    std::vector<double> ga_hist;
+    std::vector<gacha::metrics::SolverBenchmarkRecord<std::vector<double>, double>> all_records;
+    std::vector<gacha::svg::SvgBandSeries> band_series;
+    std::vector<gacha::svg::SvgBoxItem> box_items;
 
     for (const auto &spec : suite) {
-        const bool capture = ((!csv_path.empty() || !svg_path.empty()) && spec.name == csv_func);
         const auto clamp_bounds = gacha::ContinuousBounds::clamp(spec.low, spec.high);
         const auto reflect_bounds = gacha::ContinuousBounds::reflect(spec.low, spec.high);
+        const bool is_target = (spec.name == target_func);
 
-        gacha::PSOConfig pso_cfg;
-        pso_cfg.population_size = 50;
-        pso_cfg.max_epochs = max_epochs;
-        pso_cfg.patience = 0;
-        pso_cfg.record_history = capture;
-        pso_cfg.seed = seed;
-        const auto pso_res =
-            gacha::ParticleSwarm::solve_continuous(dim, clamp_bounds, spec.fn, pso_cfg);
+        std::vector<gacha::metrics::SolverBenchmarkRecord<std::vector<double>, double>> func_recs;
 
-        gacha::WOAConfig woa_cfg;
-        woa_cfg.population_size = 50;
-        woa_cfg.max_epochs = max_epochs;
-        woa_cfg.patience = 0;
-        woa_cfg.record_history = capture;
-        woa_cfg.seed = seed + 1;
-        const auto woa_res =
-            gacha::WhaleOptimization::solve_continuous(dim, reflect_bounds, spec.fn, woa_cfg);
+        func_recs.push_back(gacha::metrics::run_solver_benchmark(
+            "CMA-ES", spec.name, num_runs, seed,
+            [&](std::uint32_t s) {
+                gacha::CMAESConfig cfg;
+                cfg.max_epochs = 0;
+                cfg.max_evals = max_evals;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = s;
+                return gacha::CMAES::solve_continuous(dim, clamp_bounds, spec.fn, cfg);
+            },
+            1e-2, false, 50, max_evals));
 
-        gacha::DEConfig der_cfg;
-        der_cfg.population_size = 50;
-        der_cfg.max_epochs = max_epochs;
-        der_cfg.patience = 0;
-        der_cfg.strategy = gacha::DEStrategy::Rand1Bin;
-        der_cfg.record_history = capture;
-        der_cfg.seed = seed + 2;
-        const auto der_res =
-            gacha::DifferentialEvolution::solve_continuous(dim, clamp_bounds, spec.fn, der_cfg);
+        func_recs.push_back(gacha::metrics::run_solver_benchmark(
+            "L-SHADE", spec.name, num_runs, seed + 100,
+            [&](std::uint32_t s) {
+                gacha::LSHADEConfig cfg;
+                cfg.max_epochs = 0;
+                cfg.max_evals = max_evals;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = s;
+                return gacha::LSHADE::solve_continuous(dim, clamp_bounds, spec.fn, cfg);
+            },
+            1e-2, false, 50, max_evals));
 
-        gacha::DEConfig deb_cfg = der_cfg;
-        deb_cfg.strategy = gacha::DEStrategy::Best1Bin;
-        deb_cfg.seed = seed + 3;
-        const auto deb_res =
-            gacha::DifferentialEvolution::solve_continuous(dim, clamp_bounds, spec.fn, deb_cfg);
+        func_recs.push_back(gacha::metrics::run_solver_benchmark(
+            "DE/rand/1", spec.name, num_runs, seed + 200,
+            [&](std::uint32_t s) {
+                gacha::DEConfig cfg;
+                cfg.population_size = 50;
+                cfg.max_epochs = 0;
+                cfg.max_evals = max_evals;
+                cfg.patience = 0;
+                cfg.strategy = gacha::DEStrategy::Rand1Bin;
+                cfg.record_history = true;
+                cfg.seed = s;
+                return gacha::DifferentialEvolution::solve_continuous(dim, clamp_bounds, spec.fn, cfg);
+            },
+            1e-2, false, 50, max_evals));
 
-        gacha::GAConfig ga_cfg;
-        ga_cfg.population_size = 50;
-        ga_cfg.max_epochs = max_epochs;
-        ga_cfg.patience = 0;
-        ga_cfg.record_history = capture;
-        ga_cfg.seed = seed + 4;
-        const auto ga_res =
-            gacha::GeneticAlgorithm::solve_continuous(dim, clamp_bounds, spec.fn, ga_cfg);
+        func_recs.push_back(gacha::metrics::run_solver_benchmark(
+            "PSO", spec.name, num_runs, seed + 300,
+            [&](std::uint32_t s) {
+                gacha::PSOConfig cfg;
+                cfg.population_size = 50;
+                cfg.max_epochs = 0;
+                cfg.max_evals = max_evals;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = s;
+                return gacha::ParticleSwarm::solve_continuous(dim, clamp_bounds, spec.fn, cfg);
+            },
+            1e-2, false, 50, max_evals));
 
-        gacha::SAConfig sa_cfg;
-        sa_cfg.initial_temp = 50.0;
-        sa_cfg.min_temp = 1e-8;
-        sa_cfg.max_epochs = max_epochs * 20;
-        sa_cfg.seed = seed + 5;
-        const auto sa_res = gacha::SimulatedAnnealing::solve_continuous(
-            dim, clamp_bounds, spec.fn, sa_cfg, gacha::cooling::exponential(0.999));
+        func_recs.push_back(gacha::metrics::run_solver_benchmark(
+            "WOA", spec.name, num_runs, seed + 400,
+            [&](std::uint32_t s) {
+                gacha::WOAConfig cfg;
+                cfg.population_size = 50;
+                cfg.max_epochs = 0;
+                cfg.max_evals = max_evals;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = s;
+                return gacha::WhaleOptimization::solve_continuous(dim, reflect_bounds, spec.fn, cfg);
+            },
+            1e-2, false, 50, max_evals));
 
-        std::cout << std::left << std::setw(13) << spec.name << std::scientific << std::setprecision(3)
-                  << std::setw(14) << pso_res.best_score << std::setw(14) << woa_res.best_score
-                  << std::setw(14) << der_res.best_score << std::setw(14) << deb_res.best_score
-                  << std::setw(14) << ga_res.best_score << std::setw(14) << sa_res.best_score
-                  << "\n";
+        func_recs.push_back(gacha::metrics::run_solver_benchmark(
+            "GA(SBX)", spec.name, num_runs, seed + 500,
+            [&](std::uint32_t s) {
+                gacha::GAConfig cfg;
+                cfg.population_size = 50;
+                cfg.max_epochs = 0;
+                cfg.max_evals = max_evals;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = s;
+                return gacha::GeneticAlgorithm::solve_continuous(dim, clamp_bounds, spec.fn, cfg);
+            },
+            1e-2, false, 50, max_evals));
 
-        if (capture) {
-            pso_hist = pso_res.history;
-            woa_hist = woa_res.history;
-            der_hist = der_res.history;
-            deb_hist = deb_res.history;
-            ga_hist = ga_res.history;
+        // Compare against CMA-ES (index 0)
+        gacha::metrics::compare_against_baseline(std::span(func_recs), 0);
+
+        if (is_target) {
+            for (const auto &rec : func_recs) {
+                band_series.push_back({rec.solver_name, rec.nfe_curve.eval_grid,
+                                       rec.nfe_curve.median, rec.nfe_curve.q25, rec.nfe_curve.q75, ""});
+                std::vector<double> vals;
+                vals.reserve(rec.runs.size());
+                for (const auto &r : rec.runs) {
+                    vals.push_back(r.best_score);
+                }
+                box_items.push_back({rec.solver_name, std::move(vals), ""});
+            }
+        }
+
+        for (auto &rec : func_recs) {
+            all_records.push_back(std::move(rec));
         }
     }
 
-    if (!csv_path.empty() && !pso_hist.empty()) {
+    std::cout << gacha::metrics::format_markdown_table<std::vector<double>, double>(all_records)
+              << "\n";
+
+    if (!csv_path.empty()) {
         std::ofstream csv(csv_path);
-        csv << "epoch,PSO_clamp,WOA_reflect,DE_rand_1,DE_best_1,GA_SBX\n";
-        const std::size_t len = std::max(
-            {pso_hist.size(), woa_hist.size(), der_hist.size(), deb_hist.size(), ga_hist.size()});
-        for (std::size_t i = 0; i < len; ++i) {
-            csv << (i + 1) << ",";
-            if (i < pso_hist.size()) csv << pso_hist[i];
-            csv << ",";
-            if (i < woa_hist.size()) csv << woa_hist[i];
-            csv << ",";
-            if (i < der_hist.size()) csv << der_hist[i];
-            csv << ",";
-            if (i < deb_hist.size()) csv << deb_hist[i];
-            csv << ",";
-            if (i < ga_hist.size()) csv << ga_hist[i];
-            csv << "\n";
-        }
-        std::cout << "Saved convergence history for '" << csv_func << "' to " << csv_path << "\n";
+        csv << gacha::metrics::format_csv_table<std::vector<double>, double>(all_records);
+        std::cout << "Saved benchmark summary CSV to " << csv_path << "\n";
     }
 
-    if (!svg_path.empty() && !pso_hist.empty()) {
-        std::vector<gacha::svg::SvgSeries> series = {
-            {"PSO (clamp)", pso_hist, ""},
-            {"WOA (reflect)", woa_hist, ""},
-            {"DE/rand/1", der_hist, ""},
-            {"DE/best/1", deb_hist, ""},
-            {"GA (SBX)", ga_hist, ""},
-        };
+    if (!svg_path.empty() && !band_series.empty()) {
         gacha::svg::SvgPlotOptions opts;
-        opts.title = "10D " + csv_func + " Convergence Comparison (" +
-                     std::to_string(max_epochs) + " Epochs)";
-        opts.x_label = "Epoch";
+        opts.title = std::to_string(dim) + "D " + target_func + " NFE Convergence (Median + IQR, " +
+                     std::to_string(num_runs) + " Seeds)";
+        opts.x_label = "Function Evaluations (NFE)";
         opts.y_label = "Best Objective";
         opts.log_y = true;
-        if (gacha::svg::save_svg(svg_path, gacha::svg::render_convergence(series, opts))) {
-            std::cout << "Saved SVG convergence chart to " << svg_path << "\n";
+        if (gacha::svg::save_svg(svg_path, gacha::svg::render_convergence_bands(band_series, opts))) {
+            std::cout << "Saved NFE convergence bands SVG to " << svg_path << "\n";
+        }
+    }
+
+    if (!boxplot_path.empty() && !box_items.empty()) {
+        gacha::svg::SvgPlotOptions opts;
+        opts.title = std::to_string(dim) + "D " + target_func + " Final Score Distribution (" +
+                     std::to_string(num_runs) + " Seeds)";
+        opts.y_label = "Best Objective";
+        opts.log_y = true;
+        if (gacha::svg::save_svg(boxplot_path, gacha::svg::render_boxplot(box_items, opts))) {
+            std::cout << "Saved boxplot SVG to " << boxplot_path << "\n";
         }
     }
 

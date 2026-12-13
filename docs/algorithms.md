@@ -85,6 +85,7 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | Header | Main API | Notes |
 |---|---|---|
 | `metrics/single_objective.hpp` | `metrics::summarize_runs`, `area_over_convergence`, `area_over_convergence_nfe`, `run_multi_seed` | Multi-seed statistics (`mean`, `std_dev`, `median`, `q25`, `q75`, `success_rate`, `ert`, `mean_evals`, `mean_ms`) and AOC |
+| `metrics/experiment.hpp` | `metrics::run_solver_benchmark`, `resample_history_nfe`, `aggregate_nfe_curves`, `mann_whitney_u`, `compare_against_baseline`, `format_markdown_table`, `format_csv_table` | NFE-aligned multi-seed curves, Wilcoxon/Mann-Whitney U statistical tests, Markdown/CSV experiment reports |
 | `metrics/multi_objective.hpp` | `metrics::hypervolume_2d`, `hypervolume`, `gd`, `igd`, `igd_plus`, `spacing`, `spread`, `extract_objectives` | Exact $O(N \log N)$ 2D HV, Monte Carlo $M \ge 3$ HV, GD, IGD, IGD+, Spacing, and Spread |
 | `benchmarks/functions.hpp` | `benchmarks::{sphere, rastrigin, rosenbrock, ackley, griewank, schwefel, zdt1, zdt3, dtlz1, dtlz2, ...}` | Continuous & scalable multi-objective benchmarks with analytical reference fronts |
 | `benchmarks/engineering.hpp` | `benchmarks::engineering::{three_bar_truss, welded_beam, pressure_vessel, binh_korn, srn}` | Industrial constrained single-objective, mixed-integer, and bi-objective benchmarks |
@@ -95,4 +96,4 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | Header | Main API | Notes |
 |---|---|---|
 | `utilities/dsu.hpp` | `DisjointSetUnion` | Path compression + union by size |
-| `utilities/svg.hpp` | `svg::{render_convergence, render_pareto_front, render_xy_chart, render_dual_xy_chart, render_grid_paths, render_tsp_tour, render_enclosing_ball, save_svg}` | Zero-dependency standalone `.svg` vector export |
+| `utilities/svg.hpp` | `svg::{render_convergence, render_convergence_bands, render_boxplot, render_pareto_front, render_xy_chart, render_dual_xy_chart, render_grid_paths, render_tsp_tour, render_enclosing_ball, save_svg}` | Zero-dependency standalone `.svg` vector export (including Q25–Q75 band curves & boxplots) |
