@@ -1,3 +1,4 @@
+#include "gacha/algorithms/evolutionary/moead.hpp"
 #include "gacha/algorithms/evolutionary/nsga2.hpp"
 #include "gacha/algorithms/graph/grid_moastar.hpp"
 #include "gacha/benchmarks/functions.hpp"
@@ -105,6 +106,31 @@ void test_nsga2() {
         if (sol.objectives[1] == 6.0) found_b = true;
     }
     GACHA_CHECK(found_a && found_b);
+
+    // MOEA/D on 2D ZDT1 and 3D DTLZ2
+    gacha::MOEADConfig moead_cfg;
+    moead_cfg.population_size = 80;
+    moead_cfg.max_epochs = 200;
+    moead_cfg.neighbor_size = 15;
+    moead_cfg.record_history = true;
+    const auto moead_zdt1 =
+        gacha::MOEAD::solve_continuous(10, 0.0, 1.0, gacha::benchmarks::zdt1, moead_cfg);
+    GACHA_CHECK(moead_zdt1.pareto_front.size() >= 20);
+    const auto moead_z1_obj = gacha::metrics::extract_objectives(moead_zdt1.pareto_front);
+    GACHA_CHECK(gacha::metrics::igd(moead_z1_obj, zdt1_ref) < 0.08);
+    GACHA_CHECK(gacha::metrics::hypervolume_2d(moead_z1_obj, std::array{1.1, 1.1}) > 0.6);
+
+    gacha::MOEADConfig dtlz_cfg;
+    dtlz_cfg.population_size = 91; // C(12 + 2, 2) = 91 for 3D simplex
+    dtlz_cfg.max_epochs = 160;
+    dtlz_cfg.method = gacha::DecompositionMethod::PBI;
+    const auto moead_dtlz2 =
+        gacha::MOEAD::solve_continuous(7, 0.0, 1.0, gacha::benchmarks::dtlz2_3d, dtlz_cfg);
+    GACHA_CHECK(moead_dtlz2.pareto_front.size() >= 25);
+    const auto dtlz2_obj = gacha::metrics::extract_objectives(moead_dtlz2.pareto_front);
+    const auto dtlz2_ref = gacha::benchmarks::dtlz2_reference_front(3, 12);
+    GACHA_CHECK(gacha::metrics::igd(dtlz2_obj, dtlz2_ref) < 0.15);
+    GACHA_CHECK(gacha::metrics::hypervolume(dtlz2_obj, std::array{1.2, 1.2, 1.2}, 25000, 42) > 0.4);
 }
 
 void test_moastar_and_validation() {

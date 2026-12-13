@@ -149,4 +149,135 @@ namespace gacha::benchmarks {
     return pareto::filter_nondominated(raw);
 }
 
+namespace detail {
+
+inline void generate_simplex_lattice_rec(int m,
+                                         int divisions,
+                                         int remaining,
+                                         int idx,
+                                         std::vector<double> &cur,
+                                         std::vector<pareto::CostVector> &out) {
+    if (idx == m - 1) {
+        cur[static_cast<std::size_t>(idx)] =
+            static_cast<double>(remaining) / static_cast<double>(divisions);
+        out.push_back(cur);
+        return;
+    }
+    for (int v = 0; v <= remaining; ++v) {
+        cur[static_cast<std::size_t>(idx)] =
+            static_cast<double>(v) / static_cast<double>(divisions);
+        generate_simplex_lattice_rec(m, divisions, remaining - v, idx + 1, cur, out);
+    }
+}
+
+} // namespace detail
+
+/**
+ * @brief Generates Das-Dennis uniform simplex lattice vectors in `[0, 1]^m` summing to 1.
+ */
+[[nodiscard]] inline std::vector<pareto::CostVector> simplex_lattice(int num_objectives,
+                                                                     int divisions) {
+    gacha::detail::require(num_objectives >= 2,
+                           "benchmarks::simplex_lattice: num_objectives must be >= 2");
+    gacha::detail::require(divisions >= 1, "benchmarks::simplex_lattice: divisions must be >= 1");
+    std::vector<pareto::CostVector> weights;
+    std::vector<double> cur(static_cast<std::size_t>(num_objectives), 0.0);
+    detail::generate_simplex_lattice_rec(num_objectives, divisions, divisions, 0, cur, weights);
+    return weights;
+}
+
+/**
+ * @brief DTLZ1 scalable multi-objective benchmark (linear hyperplane Pareto front sum(f_i) = 0.5).
+ *        Domain: [0, 1]^n with n >= num_objectives.
+ */
+[[nodiscard]] inline std::vector<double> dtlz1(std::span<const double> x, int num_objectives = 3) {
+    gacha::detail::require(num_objectives >= 2, "benchmarks::dtlz1: num_objectives must be >= 2");
+    gacha::detail::require(static_cast<int>(x.size()) >= num_objectives,
+                           "benchmarks::dtlz1: dimension must be >= num_objectives");
+    constexpr double kTwentyPi = 20.0 * std::numbers::pi;
+    const int k = static_cast<int>(x.size()) - num_objectives + 1;
+    double g = 0.0;
+    for (int i = num_objectives - 1; i < static_cast<int>(x.size()); ++i) {
+        const double d = x[static_cast<std::size_t>(i)] - 0.5;
+        g += d * d - std::cos(kTwentyPi * d);
+    }
+    g = 100.0 * (static_cast<double>(k) + g);
+
+    std::vector<double> f(static_cast<std::size_t>(num_objectives), 0.5 * (1.0 + g));
+    for (int m = 0; m < num_objectives; ++m) {
+        const int prod_len = num_objectives - 1 - m;
+        for (int j = 0; j < prod_len; ++j) {
+            f[static_cast<std::size_t>(m)] *= x[static_cast<std::size_t>(j)];
+        }
+        if (m > 0) {
+            f[static_cast<std::size_t>(m)] *= (1.0 - x[static_cast<std::size_t>(prod_len)]);
+        }
+    }
+    return f;
+}
+
+/**
+ * @brief DTLZ2 scalable multi-objective benchmark (spherical Pareto front sum(f_i^2) = 1).
+ *        Domain: [0, 1]^n with n >= num_objectives.
+ */
+[[nodiscard]] inline std::vector<double> dtlz2(std::span<const double> x, int num_objectives = 3) {
+    gacha::detail::require(num_objectives >= 2, "benchmarks::dtlz2: num_objectives must be >= 2");
+    gacha::detail::require(static_cast<int>(x.size()) >= num_objectives,
+                           "benchmarks::dtlz2: dimension must be >= num_objectives");
+    constexpr double kHalfPi = 0.5 * std::numbers::pi;
+    double g = 0.0;
+    for (int i = num_objectives - 1; i < static_cast<int>(x.size()); ++i) {
+        const double d = x[static_cast<std::size_t>(i)] - 0.5;
+        g += d * d;
+    }
+
+    std::vector<double> f(static_cast<std::size_t>(num_objectives), 1.0 + g);
+    for (int m = 0; m < num_objectives; ++m) {
+        const int cos_len = num_objectives - 1 - m;
+        for (int j = 0; j < cos_len; ++j) {
+            f[static_cast<std::size_t>(m)] *= std::cos(x[static_cast<std::size_t>(j)] * kHalfPi);
+        }
+        if (m > 0) {
+            f[static_cast<std::size_t>(m)] *=
+                std::sin(x[static_cast<std::size_t>(cos_len)] * kHalfPi);
+        }
+    }
+    return f;
+}
+
+[[nodiscard]] inline std::vector<double> dtlz1_3d(std::span<const double> x) {
+    return dtlz1(x, 3);
+}
+
+[[nodiscard]] inline std::vector<double> dtlz2_3d(std::span<const double> x) {
+    return dtlz2(x, 3);
+}
+
+[[nodiscard]] inline std::vector<pareto::CostVector> dtlz1_reference_front(int num_objectives = 3,
+                                                                           int divisions = 12) {
+    auto front = simplex_lattice(num_objectives, divisions);
+    for (auto &pt : front) {
+        for (double &v : pt) {
+            v *= 0.5;
+        }
+    }
+    return front;
+}
+
+[[nodiscard]] inline std::vector<pareto::CostVector> dtlz2_reference_front(int num_objectives = 3,
+                                                                           int divisions = 12) {
+    auto front = simplex_lattice(num_objectives, divisions);
+    for (auto &pt : front) {
+        double norm2 = 0.0;
+        for (double v : pt) {
+            norm2 += v * v;
+        }
+        const double inv_norm = (norm2 > 0.0) ? (1.0 / std::sqrt(norm2)) : 0.0;
+        for (double &v : pt) {
+            v *= inv_norm;
+        }
+    }
+    return front;
+}
+
 } // namespace gacha::benchmarks

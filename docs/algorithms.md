@@ -21,6 +21,8 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | Header | Main API | Notes |
 |---|---|---|
 | `core/stop.hpp` | `RunOptions`, `StopReason`, `detail::StopTracker` | Shared NFE budget (`max_evals`), stagnation patience, target score, timing |
+| `core/constraints.hpp` | `ConstrainedScore`, `FeasibilityComparator`, `total_violation`, `make_constrained_evaluator`, `constrained_strictly_dominates` | Deb's feasibility rules for single- and multi-objective constrained optimization |
+| `core/batch_eval.hpp` | `concepts::BatchEvaluator`, `evaluate_batch`, `ParallelBatchEvaluator`, `make_parallel_evaluator` | Vectorized batch & multi-threaded population evaluation |
 | `core/observer.hpp` | `NoopObserver`, `EpochSnapshot`, `MOEpochSnapshot` | Zero-cost when omitted; streams per-epoch population and front snapshots |
 | `core/bounds.hpp` | `ContinuousBounds`, `apply_bounds` | `Unconstrained`, `Clamp`, and `Reflect` supporting uniform and per-dimension `[low_vec, high_vec]` |
 | `core/concepts.hpp` | `concepts::{Evaluator, ScoreComparator, CoolingSchedule, EpochObserver, ...}` | C++20/23 concept constraints |
@@ -39,14 +41,17 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | `algorithms/trajectory/sa.hpp` | `SimulatedAnnealing::{solve, refine, solve_continuous, solve_discrete, solve_permutation}` | Zero-overhead templated cooling schedules (`cooling::exponential`, `linear`, `inverse`, `quick`, `logarithmic`) |
 | `algorithms/trajectory/tabu.hpp` | `TabuSearch::{solve, solve_discrete, solve_permutation}` | Adaptive full/sampled neighborhood exploration with aspiration criterion |
 | `algorithms/trajectory/lns.hpp` | `LargeNeighborhoodSearch::{solve, solve_discrete, solve_permutation}` | Destroy-and-Repair local search with ruin-and-reinsert + 2-opt |
+| `algorithms/trajectory/alns.hpp` | `ALNS::{solve, solve_discrete, solve_permutation}` | Adaptive LNS with roulette-wheel operator weights & HillClimbing/SA/RTR acceptance |
 
 ### Evolutionary Algorithms (`algorithms/evolutionary/`)
 
 | Header | Main API | Notes |
 |---|---|---|
-| `algorithms/evolutionary/ga.hpp` | `GeneticAlgorithm::{solve, solve_continuous, solve_discrete, solve_permutation}` | $(\mu + \lambda)$ elitist GA |
+| `algorithms/evolutionary/ga.hpp` | `GeneticAlgorithm::{solve, solve_continuous, solve_discrete, solve_permutation}` | $(\mu + \lambda)$ elitist GA (supports `BatchEvaluator`) |
+| `algorithms/evolutionary/cmaes.hpp` | `CMAES::solve_continuous` | Zero-dependency $(\mu/\mu_W, \lambda)$-CMA-ES with Jacobi eigendecomposition & `BatchEvaluator` |
 | `algorithms/evolutionary/de.hpp` | `DifferentialEvolution::solve_continuous` | `DEStrategy::{Rand1Bin, Best1Bin, CurrentToBest1Bin}` |
 | `algorithms/evolutionary/nsga2.hpp` | `NSGA2::{solve, solve_continuous, solve_discrete, solve_permutation}` | Fast non-dominated sorting, crowding distance, returns `MultiObjectiveResult` |
+| `algorithms/evolutionary/moead.hpp` | `MOEAD::{solve, solve_continuous, solve_discrete, solve_permutation}` | Decomposition-based MOEA (`Tchebycheff`, `WeightedSum`, `PBI`) with Das-Dennis weights |
 | `algorithms/evolutionary/coeas.hpp` | `COEAS::{solve, solve_discrete, solve_permutation}` | Dual-population cooperative EA ($P_C$ strict + $P_D$ relaxed helper + archive) |
 
 ### Swarm Intelligence (`algorithms/swarm/`)
@@ -77,7 +82,7 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 |---|---|---|
 | `metrics/single_objective.hpp` | `metrics::summarize_runs`, `area_over_convergence`, `area_over_convergence_nfe`, `run_multi_seed` | Multi-seed statistics (`mean`, `std_dev`, `median`, `q25`, `q75`, `success_rate`, `ert`, `mean_evals`, `mean_ms`) and AOC |
 | `metrics/multi_objective.hpp` | `metrics::hypervolume_2d`, `hypervolume`, `gd`, `igd`, `igd_plus`, `spacing`, `spread`, `extract_objectives` | Exact $O(N \log N)$ 2D HV, Monte Carlo $M \ge 3$ HV, GD, IGD, IGD+, Spacing, and Spread |
-| `benchmarks/functions.hpp` | `benchmarks::{sphere, rastrigin, rosenbrock, ackley, griewank, schwefel, zdt1, zdt3, zdt1_reference_front, zdt3_reference_front}` | Standard continuous and bi-objective benchmarks with analytical Pareto front generators |
+| `benchmarks/functions.hpp` | `benchmarks::{sphere, rastrigin, rosenbrock, ackley, griewank, schwefel, zdt1, zdt3, dtlz1, dtlz2, ...}` | Continuous & scalable multi-objective benchmarks with analytical reference fronts |
 | `benchmarks/graph_generator.hpp` | `graph::{random_tree, random_graph, complete_graph, sparse_graph, bipartite_graph, weighted_complete_graph}` | Deterministic seeded graph and TSP distance matrix generators |
 
 ## Utilities & Visualization (`include/gacha/utilities/`)

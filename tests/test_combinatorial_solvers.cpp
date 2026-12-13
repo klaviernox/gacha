@@ -6,10 +6,12 @@
 #include "gacha/algorithms/swarm/aco.hpp"
 #include "gacha/algorithms/swarm/pso.hpp"
 #include "gacha/algorithms/swarm/woa.hpp"
+#include "gacha/algorithms/trajectory/alns.hpp"
 #include "gacha/algorithms/trajectory/lns.hpp"
 #include "gacha/algorithms/trajectory/sa.hpp"
 #include "gacha/algorithms/trajectory/tabu.hpp"
 #include "gacha/benchmarks/graph_generator.hpp"
+#include "gacha/core/constraints.hpp"
 #include "test_common.hpp"
 
 #include <algorithm>
@@ -146,6 +148,34 @@ void test_discrete_solvers() {
         },
         coeas_cfg);
     GACHA_CHECK(coeas_res.best_score == 27.0);
+
+    // Constrained GA using Deb's FeasibilityComparator on the same 0/1 Knapsack (optimal = 27)
+    auto knapsack_eval = gacha::make_constrained_evaluator(
+        [&](const std::vector<int> &pick) {
+            int v = 0;
+            for (std::size_t i = 0; i < weights.size(); ++i) {
+                if (pick[i]) v += values[i];
+            }
+            return v;
+        },
+        [&](const std::vector<int> &pick) {
+            int w = 0;
+            for (std::size_t i = 0; i < weights.size(); ++i) {
+                if (pick[i]) w += weights[i];
+            }
+            return static_cast<double>(std::max(0, w - capacity));
+        });
+    const auto ga_knap = gacha::GeneticAlgorithm::solve_discrete(
+        static_cast<int>(weights.size()),
+        0,
+        1,
+        knapsack_eval,
+        gacha::FeasibilityComparator<gacha::concepts::GreaterComparator>{});
+    GACHA_CHECK(ga_knap.best_score.is_feasible());
+    GACHA_CHECK(ga_knap.best_score.objective == 27);
+
+    // ALNS discrete
+    GACHA_CHECK(gacha::ALNS::solve_discrete(4, 0, 3, sum_zero).best_score == 0);
 }
 
 void test_permutation_solvers() {
@@ -174,6 +204,7 @@ void test_permutation_solvers() {
     GACHA_CHECK(gacha::SimulatedAnnealing::solve_permutation(n, eval_tour, sa_cfg).best_score == 6);
     GACHA_CHECK(gacha::TabuSearch::solve_permutation(n, eval_tour).best_score == 6);
     GACHA_CHECK(gacha::LargeNeighborhoodSearch::solve_permutation(n, eval_tour).best_score == 6);
+    GACHA_CHECK(gacha::ALNS::solve_permutation(n, eval_tour).best_score == 6);
     GACHA_CHECK(gacha::LargeNeighborhoodSearch::solve_discrete(
                     4, 0, 3, [](const std::vector<int> &v) {
                         return std::accumulate(v.begin(), v.end(), 0);

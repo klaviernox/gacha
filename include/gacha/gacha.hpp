@@ -6,8 +6,10 @@
  */
 
 // Core
+#include "core/batch_eval.hpp"
 #include "core/bounds.hpp"
 #include "core/concepts.hpp"
+#include "core/constraints.hpp"
 #include "core/observer.hpp"
 #include "core/pareto.hpp"
 #include "core/result.hpp"
@@ -20,14 +22,17 @@
 #include "encoding/permutation.hpp"
 
 // Algorithms - Trajectory
+#include "algorithms/trajectory/alns.hpp"
 #include "algorithms/trajectory/lns.hpp"
 #include "algorithms/trajectory/sa.hpp"
 #include "algorithms/trajectory/tabu.hpp"
 
 // Algorithms - Evolutionary
+#include "algorithms/evolutionary/cmaes.hpp"
 #include "algorithms/evolutionary/coeas.hpp"
 #include "algorithms/evolutionary/de.hpp"
 #include "algorithms/evolutionary/ga.hpp"
+#include "algorithms/evolutionary/moead.hpp"
 #include "algorithms/evolutionary/nsga2.hpp"
 
 // Algorithms - Swarm
