@@ -1,9 +1,11 @@
-#include "gacha/utilities/benchmarks.hpp"
-#include "gacha/utilities/bounds.hpp"
+#include "gacha/benchmarks/functions.hpp"
+#include "gacha/benchmarks/graph_generator.hpp"
+#include "gacha/core/bounds.hpp"
+#include "gacha/core/pareto.hpp"
+#include "gacha/encoding/discrete.hpp"
+#include "gacha/metrics/multi_objective.hpp"
+#include "gacha/metrics/single_objective.hpp"
 #include "gacha/utilities/dsu.hpp"
-#include "gacha/utilities/graph_generator.hpp"
-#include "gacha/utilities/operators.hpp"
-#include "gacha/utilities/pareto.hpp"
 #include "gacha/utilities/svg.hpp"
 #include "test_common.hpp"
 
@@ -134,8 +136,55 @@ void test_bounds_benchmarks_and_pareto() {
     auto front = gacha::pareto::filter_nondominated(pts);
     GACHA_CHECK(front.size() == 2 && front[0] == a && front[1] == c);
 
-    GACHA_CHECK(gacha::detail::normalized_hamming_distance(
+    GACHA_CHECK(gacha::encoding::normalized_hamming_distance(
                    std::array{1, 0, 1, 0}, std::array{1, 1, 1, 0}) == 0.25);
+
+    // Heterogeneous per-dimension ContinuousBounds
+    std::vector<double> het_pos{-5.0, 20.0};
+    std::vector<double> het_vel{-1.0, 2.0};
+    const auto het_bounds = gacha::ContinuousBounds::clamp({-1.0, -10.0}, {2.0, 5.0});
+    gacha::apply_bounds(het_pos, het_bounds, &het_vel);
+    GACHA_CHECK(het_pos[0] == -1.0 && het_vel[0] == 0.0);
+    GACHA_CHECK(het_pos[1] == 5.0 && het_vel[1] == 0.0);
+
+    // Benchmarks: Griewank, Schwefel, ZDT reference fronts
+    GACHA_CHECK(std::abs(gacha::benchmarks::griewank(std::array{0.0, 0.0, 0.0})) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::benchmarks::schwefel(std::array{420.968746, 420.968746})) < 1e-4);
+    const auto z1_ref = gacha::benchmarks::zdt1_reference_front(50);
+    const auto z3_ref = gacha::benchmarks::zdt3_reference_front(200);
+    GACHA_CHECK(z1_ref.size() == 50 && !z3_ref.empty());
+
+    // Multi-objective metrics (exact 2D HV, 3D MC HV, GD, IGD, IGD+, Spacing, Spread)
+    const std::vector<gacha::pareto::CostVector> square_front{{1.0, 3.0}, {2.0, 2.0}, {3.0, 1.0}};
+    const std::vector<double> ref2d{4.0, 4.0};
+    GACHA_CHECK(std::abs(gacha::metrics::hypervolume_2d(square_front, ref2d) - 6.0) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::gd(square_front, square_front)) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::igd(square_front, square_front)) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::igd_plus(square_front, square_front)) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::spacing(square_front)) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::spread(square_front, square_front)) < 1e-12);
+
+    const std::vector<gacha::pareto::CostVector> front3d{{1.0, 1.0, 1.0}};
+    const double hv3d = gacha::metrics::hypervolume(front3d, std::array{2.0, 2.0, 2.0}, 10000, 7);
+    GACHA_CHECK(std::abs(hv3d - 1.0) < 1e-9);
+
+    // Single-objective metrics
+    std::vector<gacha::OptimizationResult<std::vector<int>, double>> mock_runs(3);
+    mock_runs[0].best_score = 1.0;
+    mock_runs[0].eval_count = 100;
+    mock_runs[1].best_score = 3.0;
+    mock_runs[1].eval_count = 200;
+    mock_runs[2].best_score = 2.0;
+    mock_runs[2].eval_count = 150;
+    const auto stats = gacha::metrics::summarize_runs(mock_runs, 2.0);
+    GACHA_CHECK(stats.runs == 3 && stats.best == 1.0 && stats.worst == 3.0);
+    GACHA_CHECK(std::abs(stats.median - 2.0) < 1e-12);
+    GACHA_CHECK(std::abs(stats.success_rate - (2.0 / 3.0)) < 1e-12);
+    GACHA_CHECK(std::abs(stats.ert - 225.0) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence(std::array{4.0, 2.0, 0.0}) - 2.0) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence_nfe(
+                             std::array{4.0, 2.0}, std::array<std::size_t, 2>{50, 100}, 100) -
+                         3.0) < 1e-12);
 }
 
 void test_svg_rendering() {

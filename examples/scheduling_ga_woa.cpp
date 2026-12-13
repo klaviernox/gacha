@@ -1,6 +1,7 @@
-#include "gacha/metaheuristics/coeas.hpp"
-#include "gacha/metaheuristics/ga.hpp"
-#include "gacha/metaheuristics/woa.hpp"
+#include "gacha/algorithms/evolutionary/coeas.hpp"
+#include "gacha/algorithms/evolutionary/ga.hpp"
+#include "gacha/algorithms/hybrids/ga_woa.hpp"
+#include "gacha/algorithms/swarm/woa.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -205,7 +206,7 @@ int main(int argc, char **argv) {
         hgwa_cfg.population_size = 50;
         hgwa_cfg.max_epochs = 250;
         hgwa_cfg.switch_patience = 15;
-        hgwa_cfg.stop_patience = 35;
+        hgwa_cfg.patience = 35;
         hgwa_cfg.seed = rng();
 
         auto t5 = std::chrono::steady_clock::now();

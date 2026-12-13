@@ -1,4 +1,4 @@
-#include "gacha/metaheuristics/sa.hpp"
+#include "gacha/algorithms/trajectory/sa.hpp"
 
 #include <algorithm>
 #include <iostream>

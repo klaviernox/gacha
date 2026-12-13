@@ -1,6 +1,6 @@
-#include "gacha/metaheuristics/ga.hpp"
-#include "gacha/metaheuristics/hlns.hpp"
-#include "gacha/search/moastar.hpp"
+#include "gacha/algorithms/evolutionary/ga.hpp"
+#include "gacha/algorithms/graph/grid_moastar.hpp"
+#include "gacha/algorithms/hybrids/trace_hlns.hpp"
 #include "gacha/utilities/svg.hpp"
 
 #include <chrono>
@@ -130,8 +130,7 @@ int main(int argc, char **argv) {
     ga_cfg.seed = 42;
 
     const auto t2 = std::chrono::steady_clock::now();
-    const auto ga_res = gacha::GeneticAlgorithm::solve_permutation<int>(
-        k, eval_order, [](int a, int b) { return a < b; }, ga_cfg);
+    const auto ga_res = gacha::GeneticAlgorithm::solve_permutation(k, eval_order, ga_cfg);
     const auto t3 = std::chrono::steady_clock::now();
 
     gacha::HLNSConfig hlns_cfg;
@@ -141,8 +140,7 @@ int main(int argc, char **argv) {
     hlns_cfg.seed = 42;
 
     const auto t4 = std::chrono::steady_clock::now();
-    const auto hlns_res = gacha::TraceGuidedHLNS::solve_permutation<int>(
-        k, eval_order, [](int a, int b) { return a < b; }, hlns_cfg);
+    const auto hlns_res = gacha::TraceGuidedHLNS::solve_permutation(k, eval_order, hlns_cfg);
     const auto t5 = std::chrono::steady_clock::now();
 
     auto ms = [](auto start_t, auto end_t) {

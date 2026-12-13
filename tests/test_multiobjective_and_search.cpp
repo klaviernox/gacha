@@ -1,7 +1,8 @@
-#include "gacha/metaheuristics/nsga2.hpp"
-#include "gacha/search/moastar.hpp"
-#include "gacha/utilities/benchmarks.hpp"
-#include "gacha/utilities/pareto.hpp"
+#include "gacha/algorithms/evolutionary/nsga2.hpp"
+#include "gacha/algorithms/graph/grid_moastar.hpp"
+#include "gacha/benchmarks/functions.hpp"
+#include "gacha/core/pareto.hpp"
+#include "gacha/metrics/multi_objective.hpp"
 #include "test_common.hpp"
 
 #include <algorithm>
@@ -23,8 +24,14 @@ void test_nsga2() {
         gacha::NSGA2::solve_continuous(10, 0.0, 1.0, gacha::benchmarks::zdt1, cfg);
     GACHA_CHECK(zdt1_res.pareto_front.size() >= 30);
     GACHA_CHECK(static_cast<int>(zdt1_res.history.size()) == cfg.max_epochs);
+    GACHA_CHECK(zdt1_res.eval_count > 0);
     GACHA_CHECK(zdt1_res.pareto_front.front().objectives[0] < 0.05);
     GACHA_CHECK(zdt1_res.pareto_front.back().objectives[0] > 0.90);
+
+    const auto zdt1_obj = gacha::metrics::extract_objectives(zdt1_res.pareto_front);
+    const auto zdt1_ref = gacha::benchmarks::zdt1_reference_front(100);
+    GACHA_CHECK(gacha::metrics::igd(zdt1_obj, zdt1_ref) < 0.05);
+    GACHA_CHECK(gacha::metrics::hypervolume_2d(zdt1_obj, std::array{1.1, 1.1}) > 0.6);
 
     double max_err = 0.0;
     for (std::size_t i = 0; i < zdt1_res.pareto_front.size(); ++i) {

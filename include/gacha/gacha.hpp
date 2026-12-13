@@ -5,29 +5,50 @@
  * @brief Gacha (Global, Adaptive & Combinatorial Heuristic Algorithms) umbrella header.
  */
 
-// Utilities
-#include "utilities/benchmarks.hpp"
-#include "utilities/bounds.hpp"
-#include "utilities/concepts.hpp"
+// Core
+#include "core/bounds.hpp"
+#include "core/concepts.hpp"
+#include "core/observer.hpp"
+#include "core/pareto.hpp"
+#include "core/result.hpp"
+#include "core/stop.hpp"
+#include "core/validation.hpp"
+
+// Encodings & Operators
+#include "encoding/continuous.hpp"
+#include "encoding/discrete.hpp"
+#include "encoding/permutation.hpp"
+
+// Algorithms - Trajectory
+#include "algorithms/trajectory/lns.hpp"
+#include "algorithms/trajectory/sa.hpp"
+#include "algorithms/trajectory/tabu.hpp"
+
+// Algorithms - Evolutionary
+#include "algorithms/evolutionary/coeas.hpp"
+#include "algorithms/evolutionary/de.hpp"
+#include "algorithms/evolutionary/ga.hpp"
+#include "algorithms/evolutionary/nsga2.hpp"
+
+// Algorithms - Swarm
+#include "algorithms/swarm/aco.hpp"
+#include "algorithms/swarm/pso.hpp"
+#include "algorithms/swarm/woa.hpp"
+
+// Algorithms - Hybrids
+#include "algorithms/hybrids/ga_woa.hpp"
+#include "algorithms/hybrids/pso_sa.hpp"
+#include "algorithms/hybrids/trace_hlns.hpp"
+
+// Algorithms - Graph Search
+#include "algorithms/graph/grid_moastar.hpp"
+
+// Benchmarks & Metrics
+#include "benchmarks/functions.hpp"
+#include "benchmarks/graph_generator.hpp"
+#include "metrics/multi_objective.hpp"
+#include "metrics/single_objective.hpp"
+
+// Utilities & Visualization
 #include "utilities/dsu.hpp"
-#include "utilities/graph_generator.hpp"
-#include "utilities/operators.hpp"
-#include "utilities/pareto.hpp"
-#include "utilities/result.hpp"
 #include "utilities/svg.hpp"
-#include "utilities/validation.hpp"
-
-// Metaheuristics
-#include "metaheuristics/aco.hpp"
-#include "metaheuristics/coeas.hpp"
-#include "metaheuristics/de.hpp"
-#include "metaheuristics/ga.hpp"
-#include "metaheuristics/hlns.hpp"
-#include "metaheuristics/nsga2.hpp"
-#include "metaheuristics/pso.hpp"
-#include "metaheuristics/sa.hpp"
-#include "metaheuristics/tabu.hpp"
-#include "metaheuristics/woa.hpp"
-
-// Exact / Graph Search
-#include "search/moastar.hpp"

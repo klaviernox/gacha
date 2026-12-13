@@ -1,12 +1,15 @@
-#include "gacha/metaheuristics/aco.hpp"
-#include "gacha/metaheuristics/coeas.hpp"
-#include "gacha/metaheuristics/ga.hpp"
-#include "gacha/metaheuristics/hlns.hpp"
-#include "gacha/metaheuristics/pso.hpp"
-#include "gacha/metaheuristics/sa.hpp"
-#include "gacha/metaheuristics/tabu.hpp"
-#include "gacha/metaheuristics/woa.hpp"
-#include "gacha/utilities/graph_generator.hpp"
+#include "gacha/algorithms/evolutionary/coeas.hpp"
+#include "gacha/algorithms/evolutionary/ga.hpp"
+#include "gacha/algorithms/hybrids/ga_woa.hpp"
+#include "gacha/algorithms/hybrids/pso_sa.hpp"
+#include "gacha/algorithms/hybrids/trace_hlns.hpp"
+#include "gacha/algorithms/swarm/aco.hpp"
+#include "gacha/algorithms/swarm/pso.hpp"
+#include "gacha/algorithms/swarm/woa.hpp"
+#include "gacha/algorithms/trajectory/lns.hpp"
+#include "gacha/algorithms/trajectory/sa.hpp"
+#include "gacha/algorithms/trajectory/tabu.hpp"
+#include "gacha/benchmarks/graph_generator.hpp"
 #include "test_common.hpp"
 
 #include <algorithm>
@@ -56,7 +59,7 @@ void test_discrete_solvers() {
     auto eval_cut = [&](const std::vector<int> &p) { return evaluate_cut(bip, p); };
 
     gacha::PSOConfig pso_cfg;
-    pso_cfg.num_particles = 30;
+    pso_cfg.population_size = 30;
     pso_cfg.max_epochs = 120;
     GACHA_CHECK(gacha::ParticleSwarm::solve_discrete(8, 0, 1, eval_cut, std::greater<>{}, pso_cfg)
                    .best_score == bip_edges);
@@ -69,7 +72,7 @@ void test_discrete_solvers() {
                    .best_score == bip_edges);
 
     gacha::TabuConfig tabu_cfg;
-    tabu_cfg.max_iterations = 100;
+    tabu_cfg.max_epochs = 100;
     tabu_cfg.patience = 25;
     tabu_cfg.tabu_tenure = 3;
     tabu_cfg.record_history = true;
@@ -83,7 +86,7 @@ void test_discrete_solvers() {
 
     // Sampled discrete Tabu Search (high dimension with neighbor_sample_size > 0)
     gacha::TabuConfig tabu_sampled_cfg;
-    tabu_sampled_cfg.max_iterations = 80;
+    tabu_sampled_cfg.max_epochs = 80;
     tabu_sampled_cfg.neighbor_sample_size = 12;
     auto tabu_sampled = gacha::TabuSearch::solve_discrete(
         20,
@@ -105,7 +108,7 @@ void test_discrete_solvers() {
     gacha::SAConfig sa_cfg;
     sa_cfg.initial_temp = 50.0;
     sa_cfg.min_temp = 1e-5;
-    sa_cfg.max_iterations = 2000;
+    sa_cfg.max_epochs = 2000;
     GACHA_CHECK(gacha::SimulatedAnnealing::solve_discrete(4, 0, 3, sum_zero, sa_cfg).best_score == 0);
 
     // COEAS constrained 0/1 Knapsack (optimal = 27)
@@ -167,12 +170,18 @@ void test_permutation_solvers() {
     gacha::SAConfig sa_cfg;
     sa_cfg.initial_temp = 200.0;
     sa_cfg.min_temp = 1e-6;
-    sa_cfg.max_iterations = 4000;
+    sa_cfg.max_epochs = 4000;
     GACHA_CHECK(gacha::SimulatedAnnealing::solve_permutation(n, eval_tour, sa_cfg).best_score == 6);
     GACHA_CHECK(gacha::TabuSearch::solve_permutation(n, eval_tour).best_score == 6);
+    GACHA_CHECK(gacha::LargeNeighborhoodSearch::solve_permutation(n, eval_tour).best_score == 6);
+    GACHA_CHECK(gacha::LargeNeighborhoodSearch::solve_discrete(
+                    4, 0, 3, [](const std::vector<int> &v) {
+                        return std::accumulate(v.begin(), v.end(), 0);
+                    })
+                    .best_score == 0);
 
     gacha::ACOConfig aco_cfg;
-    aco_cfg.ant_count = 20;
+    aco_cfg.population_size = 20;
     aco_cfg.max_epochs = 25;
     aco_cfg.patience = 8;
     aco_cfg.record_history = true;
@@ -192,14 +201,14 @@ void test_permutation_solvers() {
 
     // Sampled 2-opt neighborhood for n > 24
     gacha::TabuConfig large_tabu;
-    large_tabu.max_iterations = 20;
+    large_tabu.max_epochs = 20;
     large_tabu.neighbor_sample_size = 16;
     GACHA_CHECK(gacha::TabuSearch::solve_permutation(
                    28, [](const std::vector<int> &p) { return p.front(); }, large_tabu)
                    .best_score == 0);
 
-    // Generic LargeNeighborhoodSearch
-    auto lns_res = gacha::LargeNeighborhoodSearch::solve<int, int>(
+    // Generic LargeNeighborhoodSearch (Score auto-deduced!)
+    auto lns_res = gacha::LargeNeighborhoodSearch::solve(
         25,
         [](int x) { return (x - 5) * (x - 5); },
         [](int a, int b) { return a < b; },

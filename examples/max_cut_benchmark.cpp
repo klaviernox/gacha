@@ -1,6 +1,7 @@
-#include "gacha/metaheuristics/pso.hpp"
-#include "gacha/metaheuristics/tabu.hpp"
-#include "gacha/utilities/graph_generator.hpp"
+#include "gacha/algorithms/hybrids/pso_sa.hpp"
+#include "gacha/algorithms/swarm/pso.hpp"
+#include "gacha/algorithms/trajectory/tabu.hpp"
+#include "gacha/benchmarks/graph_generator.hpp"
 #include "gacha/utilities/svg.hpp"
 
 #include <chrono>
@@ -88,7 +89,7 @@ int main(int argc, char **argv) {
         auto eval_cut = [&](const std::vector<int> &part) { return evaluate_cut(graph, part); };
 
         gacha::PSOConfig pso_cfg;
-        pso_cfg.num_particles = 40;
+        pso_cfg.population_size = 40;
         pso_cfg.max_epochs = 400;
         pso_cfg.patience = 7;
         pso_cfg.seed = rng();
@@ -113,7 +114,7 @@ int main(int argc, char **argv) {
         const auto hybrid_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
 
         gacha::TabuConfig tabu_cfg;
-        tabu_cfg.max_iterations = 150;
+        tabu_cfg.max_epochs = 150;
         tabu_cfg.patience = 30;
         tabu_cfg.tabu_tenure = std::max(3, n / 4);
         tabu_cfg.seed = rng();

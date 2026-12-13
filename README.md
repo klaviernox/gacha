@@ -4,10 +4,10 @@
 
 ## Highlights
 
-- **Two-Layer Unified API**: Every solver in `metaheuristics/` is domain-agnostic, pairing generic `solve` kernels with zero-boilerplate `solve_continuous`, `solve_discrete`, and `solve_permutation` entry points returning `OptimizationResult<Solution, Score>`
-- **Exact & Multi-Objective Search**: `GridMOAStar` (Tarjan dead-end trimming, corridor contraction, MST keypoint heuristic) and `NSGA2` (fast non-dominated sorting, crowding distance, SBX)
-- **Single-Objective Metaheuristics**: `SimulatedAnnealing`, `GeneticAlgorithm`, `TraceGuidedHLNS`, `COEAS`, `DifferentialEvolution`, `WhaleOptimization` (`HybridGAWOA`), `ParticleSwarm` (`HybridPSOSA`), `TabuSearch`, and `AntColony`
-- **Shared Utilities & Visualization**: C++20/23 `concepts` solver constraints, `std::span` benchmark/bounds APIs, `std::expected` non-throwing `try_solve`, box bounds (`Clamp` / `Reflect`), benchmark suite (`Sphere`, `Rastrigin`, `Rosenbrock`, `Ackley`, `ZDT1`, `ZDT3`), `DisjointSetUnion`, graph generators, `ParetoMap`, zero-dependency C++ `.svg` export (`utilities/svg.hpp`), opt-in `record_history`, and Release-safe `std::invalid_argument` guards
+- **Layered Modular Architecture**: Clean separation across `core/` (stopping budgets, observers, bounds, concepts, Pareto, `std::expected`), `encoding/` (continuous/discrete/permutation spaces & operators), `algorithms/` (`trajectory/`, `evolutionary/`, `swarm/`, `hybrids/`, `graph/`), `metrics/`, `benchmarks/`, and `utilities/`
+- **Exact & Multi-Objective Search**: `GridMOAStar` (Tarjan dead-end trimming, corridor contraction, MST keypoint heuristic) and `NSGA2` (fast non-dominated sorting, crowding distance, SBX, returning `MultiObjectiveResult`)
+- **Single-Objective Metaheuristics & Hybrids**: `SimulatedAnnealing`, `TabuSearch`, `LargeNeighborhoodSearch`, `GeneticAlgorithm`, `DifferentialEvolution` (`Rand1Bin`, `Best1Bin`, `CurrentToBest1Bin`), `COEAS`, `ParticleSwarm`, `WhaleOptimization`, `AntColony`, `HybridPSOSA`, `HybridGAWOA`, and `TraceGuidedHLNS`
+- **Industrial & Scientific Ergonomics**: Shared `RunOptions` (`max_epochs`, `max_evals` NFE budget, `patience`, `target_score`), zero-overhead `EpochObserver` callbacks, heterogeneous per-dimension `ContinuousBounds`, multi-seed statistical summaries (`SummaryStats`, ERT, AOC) and multi-objective indicators (`hypervolume_2d`, `hypervolume`, `gd`, `igd`, `igd_plus`, `spacing`, `spread`), benchmark reference fronts, and zero-dependency `.svg` export (`utilities/svg.hpp`)
 
 - **WebAssembly Interactive Playground**: Zero-dependency browser lab under `web/` (`GridMOAStar` editor, TSP arena, 2D continuous contour swarm replay, `NSGA2` front animation, Min-Ball, Web Worker progress, and direct `.svg` export) auto-deployed via GitHub Pages
 
@@ -35,7 +35,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Include everything with `<gacha/gacha.hpp>` or include headers individually from `utilities/`, `metaheuristics/`, and `search/`.
+Include everything with `<gacha/gacha.hpp>` or include headers individually from `core/`, `encoding/`, `algorithms/`, `metrics/`, `benchmarks/`, and `utilities/`.
 
 ### Building the WASM Playground Locally (Optional)
 
@@ -72,7 +72,14 @@ cmake --install build --prefix /path/to/install
 
 ```text
 gacha/
-├── include/gacha/      # Header-only library (utilities/, metaheuristics/, search/, gacha.hpp)
+├── include/gacha/
+│   ├── core/           # RunOptions, StopTracker, Observer, ContinuousBounds, concepts, Pareto, Result
+│   ├── encoding/       # Continuous, discrete, and permutation spaces & operators
+│   ├── algorithms/     # trajectory/, evolutionary/, swarm/, hybrids/, graph/
+│   ├── metrics/        # Single-objective (SummaryStats, ERT, AOC) & multi-objective (HV, GD, IGD, IGD+, Spacing, Spread)
+│   ├── benchmarks/     # Continuous & multi-objective benchmarks (+ reference fronts), graph generators
+│   ├── utilities/      # DisjointSetUnion, standalone SVG renderer
+│   └── gacha.hpp       # Umbrella header
 ├── web/                # WebAssembly interactive playground (Embind C++ bindings + Web Worker UI)
 ├── examples/           # Benchmark & comparison demos
 ├── tests/              # Modular unit tests & header self-containment checks

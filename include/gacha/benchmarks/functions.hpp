@@ -1,6 +1,7 @@
 #pragma once
 
-#include "validation.hpp"
+#include "../core/pareto.hpp"
+#include "../core/validation.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -62,6 +63,34 @@ namespace gacha::benchmarks {
 }
 
 /**
+ * @brief Griewank multimodal function: global min 0 at x = 0. Domain: [-600, 600].
+ */
+[[nodiscard]] inline double griewank(std::span<const double> x) {
+    detail::require(!x.empty(), "benchmarks::griewank: dimension must be >= 1");
+    double sum_sq = 0.0;
+    double prod_cos = 1.0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        sum_sq += (x[i] * x[i]) / 4000.0;
+        prod_cos *= std::cos(x[i] / std::sqrt(static_cast<double>(i + 1)));
+    }
+    return sum_sq - prod_cos + 1.0;
+}
+
+/**
+ * @brief Schwefel deceptive multimodal function: global min 0 near (420.9687, ..., 420.9687).
+ *        Domain: [-500, 500].
+ */
+[[nodiscard]] inline double schwefel(std::span<const double> x) {
+    detail::require(!x.empty(), "benchmarks::schwefel: dimension must be >= 1");
+    constexpr double kBias = 418.9828872724337998;
+    double sum = 0.0;
+    for (double v : x) {
+        sum += v * std::sin(std::sqrt(std::abs(v)));
+    }
+    return kBias * static_cast<double>(x.size()) - sum;
+}
+
+/**
  * @brief ZDT1 bi-objective continuous benchmark (convex front f2 = 1 - sqrt(f1)).
  *        Domain: [0, 1]^n (n >= 2).
  */
@@ -88,6 +117,36 @@ namespace gacha::benchmarks {
     const double ratio = (g > 0.0) ? std::max(0.0, f1 / g) : 0.0;
     const double f2 = g * (1.0 - std::sqrt(ratio) - ratio * std::sin(kTenPi * f1));
     return {f1, f2};
+}
+
+/**
+ * @brief Generates @p num_points uniformly sampled points on ZDT1's analytical Pareto front.
+ */
+[[nodiscard]] inline std::vector<pareto::CostVector> zdt1_reference_front(int num_points = 200) {
+    detail::require(num_points >= 2, "benchmarks::zdt1_reference_front: num_points must be >= 2");
+    std::vector<pareto::CostVector> front;
+    front.reserve(static_cast<std::size_t>(num_points));
+    for (int i = 0; i < num_points; ++i) {
+        const double f1 = static_cast<double>(i) / static_cast<double>(num_points - 1);
+        front.push_back({f1, 1.0 - std::sqrt(f1)});
+    }
+    return front;
+}
+
+/**
+ * @brief Generates filtered non-dominated points on ZDT3's disconnected analytical Pareto front.
+ */
+[[nodiscard]] inline std::vector<pareto::CostVector> zdt3_reference_front(int num_samples = 500) {
+    detail::require(num_samples >= 10, "benchmarks::zdt3_reference_front: num_samples must be >= 10");
+    constexpr double kTenPi = 10.0 * std::numbers::pi;
+    std::vector<pareto::CostVector> raw;
+    raw.reserve(static_cast<std::size_t>(num_samples));
+    for (int i = 0; i < num_samples; ++i) {
+        const double f1 = static_cast<double>(i) / static_cast<double>(num_samples - 1);
+        const double f2 = 1.0 - std::sqrt(f1) - f1 * std::sin(kTenPi * f1);
+        raw.push_back({f1, f2});
+    }
+    return pareto::filter_nondominated(raw);
 }
 
 } // namespace gacha::benchmarks
