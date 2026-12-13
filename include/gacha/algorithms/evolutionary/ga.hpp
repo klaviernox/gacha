@@ -9,6 +9,7 @@
 #include "../../core/validation.hpp"
 #include "../../encoding/continuous.hpp"
 #include "../../encoding/discrete.hpp"
+#include "../../encoding/mixed.hpp"
 #include "../../encoding/permutation.hpp"
 
 #include <algorithm>
@@ -397,6 +398,74 @@ class GeneticAlgorithm {
                                  concepts::LessComparator{},
                                  config,
                                  std::forward<ObserverFn>(observer));
+    }
+
+    /**
+     * @brief Mixed-integer Genetic Algorithm over a heterogeneous @p MixedSpace.
+     */
+    template <typename EvalFn,
+              typename BetterFn = concepts::LessComparator,
+              typename ObserverFn = NoopObserver>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, encoding::MixedGenome> &&
+                 concepts::EpochObserver<
+                     ObserverFn,
+                     EpochSnapshot<encoding::MixedGenome,
+                                   concepts::EvaluatedScore<EvalFn, encoding::MixedGenome>>>
+    static auto solve_mixed(const encoding::MixedSpace &space,
+                            EvalFn &&evaluate,
+                            BetterFn &&is_better,
+                            const GAConfig &config = {},
+                            ObserverFn &&observer = {}) {
+        space.validate();
+        const double cont_prob =
+            (space.continuous_dim() > 0)
+                ? ((config.per_var_mutation_rate > 0.0)
+                       ? config.per_var_mutation_rate
+                       : 1.0 / static_cast<double>(space.continuous_dim()))
+                : 0.0;
+        const double disc_prob =
+            (space.discrete_dim() > 0)
+                ? (1.0 / static_cast<double>(space.discrete_dim()))
+                : 0.0;
+
+        GAConfig eff_cfg = config;
+        eff_cfg.mutation_rate = 1.0;
+
+        auto init_fn = [&space](std::mt19937 &rng) { return encoding::random_mixed(space, rng); };
+        auto crossover_fn = [&space, eta_c = config.eta_c](const encoding::MixedGenome &a,
+                                                           const encoding::MixedGenome &b,
+                                                           std::mt19937 &rng) {
+            return encoding::mixed_crossover(a, b, space, eta_c, rng);
+        };
+        auto mutate_fn = [&space, cont_prob, disc_prob, eta_m = config.eta_m](
+                             const encoding::MixedGenome &g, std::mt19937 &rng) {
+            return encoding::mixed_mutate(g, space, cont_prob, disc_prob, eta_m, rng);
+        };
+
+        return solve<encoding::MixedGenome>(init_fn,
+                                            std::forward<EvalFn>(evaluate),
+                                            std::forward<BetterFn>(is_better),
+                                            crossover_fn,
+                                            mutate_fn,
+                                            eff_cfg,
+                                            std::forward<ObserverFn>(observer));
+    }
+
+    template <typename EvalFn, typename ObserverFn = NoopObserver>
+        requires concepts::Evaluator<EvalFn, encoding::MixedGenome> &&
+                 concepts::EpochObserver<
+                     ObserverFn,
+                     EpochSnapshot<encoding::MixedGenome,
+                                   concepts::EvaluatedScore<EvalFn, encoding::MixedGenome>>>
+    static auto solve_mixed(const encoding::MixedSpace &space,
+                            EvalFn &&evaluate,
+                            const GAConfig &config = {},
+                            ObserverFn &&observer = {}) {
+        return solve_mixed(space,
+                           std::forward<EvalFn>(evaluate),
+                           concepts::LessComparator{},
+                           config,
+                           std::forward<ObserverFn>(observer));
     }
 };
 

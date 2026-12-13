@@ -8,6 +8,7 @@
 #include "../../core/validation.hpp"
 #include "../../encoding/continuous.hpp"
 #include "../../encoding/discrete.hpp"
+#include "../../encoding/mixed.hpp"
 #include "../../encoding/permutation.hpp"
 
 #include <algorithm>
@@ -458,6 +459,66 @@ class SimulatedAnnealing {
                                  config,
                                  std::forward<ScheduleFn>(schedule),
                                  std::forward<ObserverFn>(observer));
+    }
+
+    /**
+     * @brief Mixed-integer Simulated Annealing over a heterogeneous @p MixedSpace.
+     */
+    template <typename EvalFn,
+              typename BetterFn = concepts::LessComparator,
+              typename ScheduleFn = cooling::Exponential,
+              typename ObserverFn = NoopObserver>
+        requires concepts::ScoreComparator<BetterFn, EvalFn, encoding::MixedGenome> &&
+                 concepts::CoolingSchedule<ScheduleFn> &&
+                 concepts::EpochObserver<
+                     ObserverFn,
+                     EpochSnapshot<encoding::MixedGenome,
+                                   concepts::EvaluatedScore<EvalFn, encoding::MixedGenome>>>
+    static auto solve_mixed(const encoding::MixedSpace &space,
+                            EvalFn &&evaluate,
+                            BetterFn &&is_better,
+                            const SAConfig &config = {},
+                            ScheduleFn &&schedule = cooling::exponential(),
+                            ObserverFn &&observer = {}) {
+        space.validate();
+        std::mt19937 init_rng(config.seed ^ 0xa53f12b7U);
+        const encoding::MixedGenome initial_state = encoding::random_mixed(space, init_rng);
+        const double init_temp = std::max(1e-12, config.initial_temp);
+
+        auto perturb_fn = [space, init_temp, step_scale = config.step_scale](
+                              const encoding::MixedGenome &cur, double temp, std::mt19937 &rng) {
+            return encoding::mixed_perturb(cur, space, temp / init_temp, step_scale, rng);
+        };
+
+        return solve(initial_state,
+                     std::forward<EvalFn>(evaluate),
+                     std::forward<BetterFn>(is_better),
+                     perturb_fn,
+                     config,
+                     std::forward<ScheduleFn>(schedule),
+                     std::forward<ObserverFn>(observer));
+    }
+
+    template <typename EvalFn,
+              typename ScheduleFn = cooling::Exponential,
+              typename ObserverFn = NoopObserver>
+        requires concepts::Evaluator<EvalFn, encoding::MixedGenome> &&
+                 concepts::CoolingSchedule<ScheduleFn> &&
+                 concepts::EpochObserver<
+                     ObserverFn,
+                     EpochSnapshot<encoding::MixedGenome,
+                                   concepts::EvaluatedScore<EvalFn, encoding::MixedGenome>>>
+    static auto solve_mixed(const encoding::MixedSpace &space,
+                            EvalFn &&evaluate,
+                            const SAConfig &config = {},
+                            ScheduleFn &&schedule = cooling::exponential(),
+                            ObserverFn &&observer = {}) {
+        return solve_mixed(space,
+                           std::forward<EvalFn>(evaluate),
+                           concepts::LessComparator{},
+                           config,
+                           std::forward<ScheduleFn>(schedule),
+                           std::forward<ObserverFn>(observer));
     }
 };
 

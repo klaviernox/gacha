@@ -1,6 +1,8 @@
 #include "gacha/algorithms/evolutionary/moead.hpp"
 #include "gacha/algorithms/evolutionary/nsga2.hpp"
+#include "gacha/algorithms/evolutionary/nsga3.hpp"
 #include "gacha/algorithms/graph/grid_moastar.hpp"
+#include "gacha/benchmarks/engineering.hpp"
 #include "gacha/benchmarks/functions.hpp"
 #include "gacha/core/pareto.hpp"
 #include "gacha/metrics/multi_objective.hpp"
@@ -131,6 +133,69 @@ void test_nsga2() {
     const auto dtlz2_ref = gacha::benchmarks::dtlz2_reference_front(3, 12);
     GACHA_CHECK(gacha::metrics::igd(dtlz2_obj, dtlz2_ref) < 0.15);
     GACHA_CHECK(gacha::metrics::hypervolume(dtlz2_obj, std::array{1.2, 1.2, 1.2}, 25000, 42) > 0.4);
+
+    // NSGA-III on 3D DTLZ2
+    gacha::NSGA3Config nsga3_cfg;
+    nsga3_cfg.population_size = 91;
+    nsga3_cfg.max_epochs = 160;
+    nsga3_cfg.record_history = true;
+    const auto nsga3_dtlz2 =
+        gacha::NSGA3::solve_continuous(7, 0.0, 1.0, gacha::benchmarks::dtlz2_3d, nsga3_cfg);
+    GACHA_CHECK(nsga3_dtlz2.pareto_front.size() >= 30);
+    const auto nsga3_obj = gacha::metrics::extract_objectives(nsga3_dtlz2.pareto_front);
+    GACHA_CHECK(gacha::metrics::igd(nsga3_obj, dtlz2_ref) < 0.12);
+    GACHA_CHECK(gacha::metrics::hypervolume(nsga3_obj, std::array{1.2, 1.2, 1.2}, 25000, 42) > 0.45);
+
+    // Constrained Multi-Objective Optimization (Binh & Korn via NSGA-II, MOEA/D, NSGA-III)
+    gacha::NSGA2Config cmo_cfg;
+    cmo_cfg.population_size = 60;
+    cmo_cfg.max_epochs = 120;
+    const auto bk_nsga2 = gacha::NSGA2::solve_continuous(
+        2, gacha::benchmarks::engineering::binh_korn_bounds(),
+        gacha::benchmarks::engineering::binh_korn, cmo_cfg);
+    GACHA_CHECK(bk_nsga2.pareto_front.size() >= 20);
+    for (const auto &sol : bk_nsga2.pareto_front) {
+        GACHA_CHECK(sol.is_feasible());
+    }
+
+    gacha::MOEADConfig cmoead_cfg;
+    cmoead_cfg.population_size = 60;
+    cmoead_cfg.max_epochs = 120;
+    cmoead_cfg.neighbor_size = 12;
+    const auto bk_moead = gacha::MOEAD::solve_continuous(
+        2, gacha::benchmarks::engineering::binh_korn_bounds(),
+        gacha::benchmarks::engineering::binh_korn, cmoead_cfg);
+    GACHA_CHECK(bk_moead.pareto_front.size() >= 15);
+    for (const auto &sol : bk_moead.pareto_front) {
+        GACHA_CHECK(sol.is_feasible());
+    }
+
+    gacha::NSGA3Config cnsga3_cfg;
+    cnsga3_cfg.population_size = 60;
+    cnsga3_cfg.max_epochs = 120;
+    const auto bk_nsga3 = gacha::NSGA3::solve_continuous(
+        2, gacha::benchmarks::engineering::binh_korn_bounds(),
+        gacha::benchmarks::engineering::binh_korn, cnsga3_cfg);
+    GACHA_CHECK(bk_nsga3.pareto_front.size() >= 15);
+    for (const auto &sol : bk_nsga3.pareto_front) {
+        GACHA_CHECK(sol.is_feasible());
+    }
+
+    // Mixed-integer multi-objective via NSGA2::solve_mixed
+    const gacha::encoding::MixedSpace mo_mix_space{
+        gacha::encoding::ContinuousSpace::from_bounds(1, gacha::ContinuousBounds::clamp(0.0, 1.0)),
+        {{0, 3}}};
+    gacha::NSGA2Config mix_mo_cfg;
+    mix_mo_cfg.population_size = 40;
+    mix_mo_cfg.max_epochs = 80;
+    const auto mix_mo_res = gacha::NSGA2::solve_mixed(
+        mo_mix_space,
+        [](const gacha::encoding::MixedGenome &g) -> gacha::pareto::CostVector {
+            const double x = g.continuous[0] + static_cast<double>(g.discrete[0]);
+            return {x, 4.0 - x};
+        },
+        mix_mo_cfg);
+    GACHA_CHECK(mix_mo_res.pareto_front.size() >= 10);
 }
 
 void test_moastar_and_validation() {

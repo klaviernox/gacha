@@ -19,10 +19,12 @@
 // Encodings & Operators
 #include "encoding/continuous.hpp"
 #include "encoding/discrete.hpp"
+#include "encoding/mixed.hpp"
 #include "encoding/permutation.hpp"
 
 // Algorithms - Trajectory
 #include "algorithms/trajectory/alns.hpp"
+#include "algorithms/trajectory/ils.hpp"
 #include "algorithms/trajectory/lns.hpp"
 #include "algorithms/trajectory/sa.hpp"
 #include "algorithms/trajectory/tabu.hpp"
@@ -32,8 +34,10 @@
 #include "algorithms/evolutionary/coeas.hpp"
 #include "algorithms/evolutionary/de.hpp"
 #include "algorithms/evolutionary/ga.hpp"
+#include "algorithms/evolutionary/lshade.hpp"
 #include "algorithms/evolutionary/moead.hpp"
 #include "algorithms/evolutionary/nsga2.hpp"
+#include "algorithms/evolutionary/nsga3.hpp"
 
 // Algorithms - Swarm
 #include "algorithms/swarm/aco.hpp"
@@ -49,6 +53,7 @@
 #include "algorithms/graph/grid_moastar.hpp"
 
 // Benchmarks & Metrics
+#include "benchmarks/engineering.hpp"
 #include "benchmarks/functions.hpp"
 #include "benchmarks/graph_generator.hpp"
 #include "metrics/multi_objective.hpp"

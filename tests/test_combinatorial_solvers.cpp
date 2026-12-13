@@ -7,6 +7,7 @@
 #include "gacha/algorithms/swarm/pso.hpp"
 #include "gacha/algorithms/swarm/woa.hpp"
 #include "gacha/algorithms/trajectory/alns.hpp"
+#include "gacha/algorithms/trajectory/ils.hpp"
 #include "gacha/algorithms/trajectory/lns.hpp"
 #include "gacha/algorithms/trajectory/sa.hpp"
 #include "gacha/algorithms/trajectory/tabu.hpp"
@@ -176,6 +177,26 @@ void test_discrete_solvers() {
 
     // ALNS discrete
     GACHA_CHECK(gacha::ALNS::solve_discrete(4, 0, 3, sum_zero).best_score == 0);
+
+    // ILS discrete
+    GACHA_CHECK(gacha::IteratedLocalSearch::solve_discrete(4, 0, 3, sum_zero).best_score == 0);
+
+    // Mixed-integer SA on simple convex + discrete problem
+    const gacha::encoding::MixedSpace mix_space{
+        gacha::encoding::ContinuousSpace::from_bounds(2, gacha::ContinuousBounds::clamp(-2.0, 2.0)),
+        {{0, 3}, {1, 4}}};
+    gacha::SAConfig mix_sa_cfg;
+    mix_sa_cfg.initial_temp = 20.0;
+    mix_sa_cfg.min_temp = 1e-5;
+    mix_sa_cfg.max_epochs = 2500;
+    const auto mix_sa = gacha::SimulatedAnnealing::solve_mixed(
+        mix_space,
+        [](const gacha::encoding::MixedGenome &g) {
+            return g.continuous[0] * g.continuous[0] + g.continuous[1] * g.continuous[1] +
+                   static_cast<double>(g.discrete[0] + (g.discrete[1] - 1));
+        },
+        mix_sa_cfg);
+    GACHA_CHECK(mix_sa.best_score < 0.05);
 }
 
 void test_permutation_solvers() {
@@ -205,6 +226,27 @@ void test_permutation_solvers() {
     GACHA_CHECK(gacha::TabuSearch::solve_permutation(n, eval_tour).best_score == 6);
     GACHA_CHECK(gacha::LargeNeighborhoodSearch::solve_permutation(n, eval_tour).best_score == 6);
     GACHA_CHECK(gacha::ALNS::solve_permutation(n, eval_tour).best_score == 6);
+    GACHA_CHECK(gacha::IteratedLocalSearch::solve_permutation(n, eval_tour).best_score == 6);
+
+    // 10-city ring TSP via ILS (exercises Double-Bridge 4-opt kick + 2-opt + Or-opt)
+    const int n10 = 10;
+    std::vector<std::vector<int>> d10(n10, std::vector<int>(n10, 50));
+    for (int i = 0; i < n10; ++i) {
+        d10[i][i] = 0;
+        d10[i][(i + 1) % n10] = 1;
+        d10[(i + 1) % n10][i] = 1;
+    }
+    auto eval_10 = [&](const std::vector<int> &tour) {
+        int len = 0;
+        for (int i = 0; i < n10; ++i) {
+            len += d10[tour[i]][tour[(i + 1) % n10]];
+        }
+        return len;
+    };
+    gacha::ILSConfig ils10_cfg;
+    ils10_cfg.max_epochs = 40;
+    ils10_cfg.patience = 15;
+    GACHA_CHECK(gacha::IteratedLocalSearch::solve_permutation(n10, eval_10, ils10_cfg).best_score == 10);
     GACHA_CHECK(gacha::LargeNeighborhoodSearch::solve_discrete(
                     4, 0, 3, [](const std::vector<int> &v) {
                         return std::accumulate(v.begin(), v.end(), 0);
