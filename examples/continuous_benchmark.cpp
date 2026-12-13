@@ -1,9 +1,9 @@
-#include "gacha/metaheuristics/de.hpp"
-#include "gacha/metaheuristics/ga.hpp"
-#include "gacha/metaheuristics/pso.hpp"
-#include "gacha/metaheuristics/sa.hpp"
-#include "gacha/metaheuristics/woa.hpp"
-#include "gacha/utilities/benchmarks.hpp"
+#include "gacha/algorithms/evolutionary/de.hpp"
+#include "gacha/algorithms/evolutionary/ga.hpp"
+#include "gacha/algorithms/swarm/pso.hpp"
+#include "gacha/algorithms/swarm/woa.hpp"
+#include "gacha/algorithms/trajectory/sa.hpp"
+#include "gacha/benchmarks/functions.hpp"
 #include "gacha/utilities/svg.hpp"
 
 #include <algorithm>
@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
         const auto reflect_bounds = gacha::ContinuousBounds::reflect(spec.low, spec.high);
 
         gacha::PSOConfig pso_cfg;
-        pso_cfg.num_particles = 50;
+        pso_cfg.population_size = 50;
         pso_cfg.max_epochs = max_epochs;
         pso_cfg.patience = 0;
         pso_cfg.record_history = capture;
@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
         gacha::SAConfig sa_cfg;
         sa_cfg.initial_temp = 50.0;
         sa_cfg.min_temp = 1e-8;
-        sa_cfg.max_iterations = max_epochs * 20;
+        sa_cfg.max_epochs = max_epochs * 20;
         sa_cfg.seed = seed + 5;
         const auto sa_res = gacha::SimulatedAnnealing::solve_continuous(
             dim, clamp_bounds, spec.fn, sa_cfg, gacha::cooling::exponential(0.999));

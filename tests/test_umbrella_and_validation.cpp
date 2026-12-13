@@ -68,6 +68,10 @@ int main() {
     GACHA_CHECK(ok_run.has_value());
     GACHA_CHECK(ok_run->best_score < 1e-6);
 
+    // Multi-objective metrics & benchmarks sanity
+    const auto z1 = gacha::benchmarks::zdt1_reference_front(20);
+    GACHA_CHECK(gacha::metrics::igd_plus(z1, z1) < 1e-12);
+
     std::cout << "test_umbrella_and_validation passed!\n";
     return 0;
 }

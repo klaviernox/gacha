@@ -30,8 +30,9 @@ struct LexCostLess {
     if (a.size() != b.size()) {
         return false;
     }
-    return std::ranges::all_of(std::views::zip(a, b),
-                               [eps](const auto &pair) { return std::get<0>(pair) <= std::get<1>(pair) + eps; });
+    return std::ranges::all_of(std::views::zip(a, b), [eps](const auto &pair) {
+        return std::get<0>(pair) <= std::get<1>(pair) + eps;
+    });
 }
 
 /**
@@ -58,9 +59,6 @@ struct LexCostLess {
 
 /**
  * @brief Associative container maintaining an arbitrary-dimensional minimization Pareto front.
- *
- * Keys are stored ordered lexicographically and can be pruned incrementally whenever a
- * strictly better cost vector is discovered.
  */
 template <typename Value>
 class ParetoMap {
@@ -87,9 +85,6 @@ class ParetoMap {
         return (it == entries_.end()) ? nullptr : &it->second;
     }
 
-    /**
-     * @brief Returns true if any entry in this front strictly dominates @p cost.
-     */
     bool dominates(const CostVector &cost) const {
         for (const auto &[existing, _] : entries_) {
             if (strictly_dominates(existing, cost)) {
@@ -99,10 +94,6 @@ class ParetoMap {
         return false;
     }
 
-    /**
-     * @brief Removes every entry strictly dominated by @p cost, invoking @p on_erase(cost, value)
-     *        before each erasure.
-     */
     template <typename Callback>
     void erase_dominated_by(const CostVector &cost, Callback &&on_erase) {
         for (auto it = entries_.begin(); it != entries_.end();) {

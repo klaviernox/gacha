@@ -360,8 +360,8 @@ inline std::string solve_grid(const std::string &req_str, const ProgressFn &on_p
                 ga_cfg.seed = seed;
 
                 const auto ga_t0 = std::chrono::steady_clock::now();
-                const auto ga_res = GeneticAlgorithm::solve_permutation<int>(
-                    k, eval_order, [](int a, int b) { return a < b; }, ga_cfg);
+                const auto ga_res =
+                    GeneticAlgorithm::solve_permutation(k, eval_order, ga_cfg);
                 const double ga_ms = detail::elapsed_ms(ga_t0);
 
                 HLNSConfig hlns_cfg;
@@ -372,8 +372,8 @@ inline std::string solve_grid(const std::string &req_str, const ProgressFn &on_p
                 hlns_cfg.seed = seed + 1;
 
                 const auto hl_t0 = std::chrono::steady_clock::now();
-                const auto hl_res = TraceGuidedHLNS::solve_permutation<int>(
-                    k, eval_order, [](int a, int b) { return a < b; }, hlns_cfg);
+                const auto hl_res =
+                    TraceGuidedHLNS::solve_permutation(k, eval_order, hlns_cfg);
                 const double hl_ms = detail::elapsed_ms(hl_t0);
 
                 auto push_heur = [&](const std::string &name,
@@ -460,56 +460,41 @@ inline std::string solve_tsp(const std::string &req_str, const ProgressFn &on_pr
 
         for (int s_idx = 0; s_idx < total_solvers; ++s_idx) {
             const std::string &key = solvers[s_idx];
-            double best_seen = std::numeric_limits<double>::infinity();
-            std::vector<int> best_perm_seen;
             std::vector<detail::TourFrame> frames;
-            std::size_t eval_count = 0;
-            int batch_evals = std::max(1, pop_size);
-            if (key == "sa") {
-                batch_evals = 40;
-            } else if (key == "tabu") {
-                batch_evals = std::max(10, std::min(128, n * (n - 1) / 2));
-            }
-            const std::size_t est_total_evals =
-                static_cast<std::size_t>(std::max(1, epochs)) * static_cast<std::size_t>(batch_evals);
-            const std::size_t notify_stride = std::max<std::size_t>(1, est_total_evals / 18);
+            const int total_steps_est = (key == "sa") ? (epochs * 40) : epochs;
+            const int frame_stride = std::max(1, total_steps_est / 75);
+            const int notify_stride = std::max(1, total_steps_est / 18);
 
-            auto eval_wrapped = [&](const std::vector<int> &perm) -> double {
-                const double d = detail::tsp_tour_length(perm, dist);
-                ++eval_count;
-                const bool improved = d < best_seen;
-                if (improved) {
-                    best_seen = d;
-                    best_perm_seen = perm;
+            auto eval_tour = [&](const std::vector<int> &perm) -> double {
+                return detail::tsp_tour_length(perm, dist);
+            };
+            auto observer = [&](const EpochSnapshot<std::vector<int>, double> &snap) {
+                if (snap.epoch == 1 || snap.epoch % frame_stride == 0) {
+                    frames.push_back({snap.epoch, snap.best_score, snap.best_solution});
                 }
-                if (eval_count == 1 || (eval_count % static_cast<std::size_t>(batch_evals) == 0)) {
-                    const int step = static_cast<int>(eval_count / static_cast<std::size_t>(batch_evals));
-                    frames.push_back({step, best_seen, best_perm_seen});
-                }
-                if (on_progress && (eval_count % notify_stride == 0)) {
-                    const double local_p = std::min(0.99, static_cast<double>(eval_count) /
-                                                              static_cast<double>(est_total_evals));
+                if (on_progress && (snap.epoch % notify_stride == 0)) {
+                    const double local_p = std::min(0.99, static_cast<double>(snap.epoch) /
+                                                              static_cast<double>(total_steps_est));
                     const double global_p =
                         (static_cast<double>(s_idx) + local_p) / static_cast<double>(total_solvers);
-                    detail::emit_progress(on_progress, key, global_p, best_seen);
+                    detail::emit_progress(on_progress, key, global_p, snap.best_score);
                 }
-                return d;
             };
 
             OptimizationResult<std::vector<int>, double> res;
             std::string display_name;
-            const auto t0 = std::chrono::steady_clock::now();
 
             if (key == "aco") {
                 display_name = "ACO";
                 ACOConfig cfg;
-                cfg.ant_count = pop_size;
+                cfg.population_size = pop_size;
                 cfg.max_epochs = epochs;
                 cfg.patience = 0;
                 cfg.record_history = true;
                 cfg.seed = seed;
                 const auto eta = AntColony::heuristic_from_costs(dist);
-                res = AntColony::solve_permutation(n, eval_wrapped, std::less<>{}, cfg, eta);
+                res = AntColony::solve_permutation(
+                    n, eval_tour, concepts::LessComparator{}, cfg, eta, observer);
             } else if (key == "hlns") {
                 display_name = "Trace-HLNS";
                 HLNSConfig cfg;
@@ -519,7 +504,8 @@ inline std::string solve_tsp(const std::string &req_str, const ProgressFn &on_pr
                 cfg.patience = 0;
                 cfg.record_history = true;
                 cfg.seed = seed + 1;
-                res = TraceGuidedHLNS::solve_permutation(n, eval_wrapped, std::less<>{}, cfg);
+                res = TraceGuidedHLNS::solve_permutation(
+                    n, eval_tour, concepts::LessComparator{}, cfg, observer);
             } else if (key == "ga") {
                 display_name = "Perm-GA";
                 GAConfig cfg;
@@ -528,32 +514,35 @@ inline std::string solve_tsp(const std::string &req_str, const ProgressFn &on_pr
                 cfg.patience = 0;
                 cfg.record_history = true;
                 cfg.seed = seed + 2;
-                res = GeneticAlgorithm::solve_permutation(n, eval_wrapped, std::less<>{}, cfg);
+                res = GeneticAlgorithm::solve_permutation(
+                    n, eval_tour, concepts::LessComparator{}, cfg, observer);
             } else if (key == "sa") {
                 display_name = "SA (2-opt)";
                 SAConfig cfg;
                 cfg.initial_temp = 120.0;
                 cfg.min_temp = 1e-6;
-                cfg.max_iterations = epochs * 40;
+                cfg.max_epochs = epochs * 40;
                 cfg.record_history = true;
                 cfg.seed = seed + 3;
-                const double alpha = std::pow(1e-4, 1.0 / static_cast<double>(cfg.max_iterations));
+                const double alpha = std::pow(1e-4, 1.0 / static_cast<double>(cfg.max_epochs));
                 res = SimulatedAnnealing::solve_permutation(
-                    n, eval_wrapped, std::less<>{}, cfg, cooling::exponential(alpha));
+                    n, eval_tour, concepts::LessComparator{}, cfg,
+                    cooling::exponential(alpha), observer);
             } else if (key == "tabu") {
                 display_name = "Tabu Search";
                 TabuConfig cfg;
-                cfg.max_iterations = epochs;
+                cfg.max_epochs = epochs;
                 cfg.patience = 0;
                 cfg.tabu_tenure = std::max(5, n / 2);
                 cfg.record_history = true;
                 cfg.seed = seed + 4;
-                res = TabuSearch::solve_permutation(n, eval_wrapped, std::less<>{}, cfg);
+                res = TabuSearch::solve_permutation(
+                    n, eval_tour, concepts::LessComparator{}, cfg, observer);
             } else {
                 throw std::invalid_argument("Unknown TSP solver: " + key);
             }
 
-            const double ms = detail::elapsed_ms(t0);
+            const double ms = res.elapsed_ms;
             if (frames.empty() || frames.back().best_tour != res.best_solution) {
                 frames.push_back(
                     {std::max(1, res.total_steps), res.best_score, res.best_solution});
@@ -639,56 +628,43 @@ inline std::string solve_continuous(const std::string &req_str,
 
         for (int s_idx = 0; s_idx < total_solvers; ++s_idx) {
             const std::string &key = solvers[s_idx];
-            const int batch_evals = (key == "sa") ? 20 : pop_size;
-            const std::size_t est_total_evals =
-                static_cast<std::size_t>(epochs) * static_cast<std::size_t>(batch_evals);
-            const std::size_t notify_stride = std::max<std::size_t>(1, est_total_evals / 18);
+            const int total_steps_est = (key == "sa") ? (epochs * 20) : epochs;
+            const int frame_stride = std::max(1, total_steps_est / 70);
+            const int notify_stride = std::max(1, total_steps_est / 18);
 
-            double best_seen = std::numeric_limits<double>::infinity();
-            std::vector<double> best_pos_seen(dim, 0.0);
-            std::vector<std::vector<double>> current_batch;
             std::vector<detail::ContinuousFrame> frames;
-            std::size_t eval_count = 0;
-
-            auto eval_wrapped = [&](const std::vector<double> &x) -> double {
-                const double val = spec.fn(x);
-                ++eval_count;
-                if (val < best_seen) {
-                    best_seen = val;
-                    best_pos_seen = x;
-                }
-                if (dim == 2) {
-                    current_batch.push_back({x[0], x[1]});
-                    if (static_cast<int>(current_batch.size()) >= batch_evals) {
-                        const int step = static_cast<int>(eval_count / static_cast<std::size_t>(batch_evals));
-                        frames.push_back({step, best_seen, {best_pos_seen[0], best_pos_seen[1]},
-                                          std::move(current_batch)});
-                        current_batch.clear();
+            auto observer = [&](const EpochSnapshot<std::vector<double>, double> &snap) {
+                if (dim == 2 && (snap.epoch == 1 || snap.epoch % frame_stride == 0)) {
+                    std::vector<std::vector<double>> agents;
+                    agents.reserve(snap.population.size());
+                    for (const auto &pt : snap.population) {
+                        agents.push_back({pt[0], pt[1]});
                     }
+                    frames.push_back({snap.epoch, snap.best_score,
+                                      {snap.best_solution[0], snap.best_solution[1]},
+                                      std::move(agents)});
                 }
-                if (on_progress && (eval_count % notify_stride == 0)) {
-                    const double local_p = std::min(0.99, static_cast<double>(eval_count) /
-                                                              static_cast<double>(est_total_evals));
+                if (on_progress && (snap.epoch % notify_stride == 0)) {
+                    const double local_p = std::min(0.99, static_cast<double>(snap.epoch) /
+                                                              static_cast<double>(total_steps_est));
                     const double global_p =
                         (static_cast<double>(s_idx) + local_p) / static_cast<double>(total_solvers);
-                    detail::emit_progress(on_progress, key, global_p, best_seen);
+                    detail::emit_progress(on_progress, key, global_p, snap.best_score);
                 }
-                return val;
             };
 
             OptimizationResult<std::vector<double>, double> res;
             std::string display_name;
-            const auto t0 = std::chrono::steady_clock::now();
 
             if (key == "pso") {
                 display_name = "PSO";
                 PSOConfig cfg;
-                cfg.num_particles = pop_size;
+                cfg.population_size = pop_size;
                 cfg.max_epochs = epochs;
                 cfg.patience = 0;
                 cfg.record_history = true;
                 cfg.seed = seed;
-                res = ParticleSwarm::solve_continuous(dim, bounds, eval_wrapped, cfg);
+                res = ParticleSwarm::solve_continuous(dim, bounds, spec.fn, cfg, observer);
             } else if (key == "woa") {
                 display_name = "WOA";
                 WOAConfig cfg;
@@ -697,7 +673,7 @@ inline std::string solve_continuous(const std::string &req_str,
                 cfg.patience = 0;
                 cfg.record_history = true;
                 cfg.seed = seed + 1;
-                res = WhaleOptimization::solve_continuous(dim, bounds, eval_wrapped, cfg);
+                res = WhaleOptimization::solve_continuous(dim, bounds, spec.fn, cfg, observer);
             } else if (key == "de_rand1") {
                 display_name = "DE/rand/1";
                 DEConfig cfg;
@@ -707,7 +683,7 @@ inline std::string solve_continuous(const std::string &req_str,
                 cfg.strategy = DEStrategy::Rand1Bin;
                 cfg.record_history = true;
                 cfg.seed = seed + 2;
-                res = DifferentialEvolution::solve_continuous(dim, bounds, eval_wrapped, cfg);
+                res = DifferentialEvolution::solve_continuous(dim, bounds, spec.fn, cfg, observer);
             } else if (key == "de_best1") {
                 display_name = "DE/best/1";
                 DEConfig cfg;
@@ -717,7 +693,7 @@ inline std::string solve_continuous(const std::string &req_str,
                 cfg.strategy = DEStrategy::Best1Bin;
                 cfg.record_history = true;
                 cfg.seed = seed + 3;
-                res = DifferentialEvolution::solve_continuous(dim, bounds, eval_wrapped, cfg);
+                res = DifferentialEvolution::solve_continuous(dim, bounds, spec.fn, cfg, observer);
             } else if (key == "ga") {
                 display_name = "GA (SBX)";
                 GAConfig cfg;
@@ -726,27 +702,23 @@ inline std::string solve_continuous(const std::string &req_str,
                 cfg.patience = 0;
                 cfg.record_history = true;
                 cfg.seed = seed + 4;
-                res = GeneticAlgorithm::solve_continuous(dim, bounds, eval_wrapped, cfg);
+                res = GeneticAlgorithm::solve_continuous(dim, bounds, spec.fn, cfg, observer);
             } else if (key == "sa") {
                 display_name = "SA";
                 SAConfig cfg;
                 cfg.initial_temp = 50.0;
                 cfg.min_temp = 1e-8;
-                cfg.max_iterations = epochs * 20;
+                cfg.max_epochs = epochs * 20;
                 cfg.step_scale = (spec.high - spec.low) * 0.08;
                 cfg.record_history = true;
                 cfg.seed = seed + 5;
                 res = SimulatedAnnealing::solve_continuous(
-                    dim, bounds, eval_wrapped, cfg, cooling::exponential(0.9985));
+                    dim, bounds, spec.fn, cfg, cooling::exponential(0.9985), observer);
             } else {
                 throw std::invalid_argument("Unknown continuous solver: " + key);
             }
 
-            const double ms = detail::elapsed_ms(t0);
-            if (dim == 2 && !current_batch.empty()) {
-                frames.push_back({static_cast<int>(frames.size() + 1), best_seen,
-                                  {best_pos_seen[0], best_pos_seen[1]}, std::move(current_batch)});
-            }
+            const double ms = res.elapsed_ms;
 
             web_json::Value item = web_json::Value::object();
             item["id"] = key;
@@ -955,48 +927,37 @@ inline std::string solve_min_ball(const std::string &req_str, const ProgressFn &
         };
 
         auto run_solver = [&](const std::string &id, const std::string &name, double prog_offset) {
-            const int batch = (id == "sa") ? 20 : pop_size;
-            double best_seen = std::numeric_limits<double>::infinity();
-            std::vector<double> best_c = {0.0, 0.0};
+            const int total_steps_est = (id == "sa") ? (epochs * 20) : epochs;
+            const int frame_stride = std::max(1, total_steps_est / 70);
             std::vector<detail::ContinuousFrame> frames;
-            std::size_t eval_count = 0;
-
-            auto wrapped = [&](const std::vector<double> &c) {
-                const double r = eval_radius(c);
-                ++eval_count;
-                if (r < best_seen) {
-                    best_seen = r;
-                    best_c = c;
+            auto observer = [&](const EpochSnapshot<std::vector<double>, double> &snap) {
+                if (snap.epoch == 1 || snap.epoch % frame_stride == 0) {
+                    frames.push_back({snap.epoch, snap.best_score, snap.best_solution, {}});
                 }
-                if (eval_count % static_cast<std::size_t>(batch) == 0) {
-                    frames.push_back({static_cast<int>(frames.size() + 1), best_seen, best_c, {}});
-                }
-                return r;
             };
 
-            const ContinuousBounds bounds{low, high, BoundaryMode::Clamp};
+            const ContinuousBounds bounds = ContinuousBounds::clamp(low, high);
             OptimizationResult<std::vector<double>, double> res;
-            const auto t0 = std::chrono::steady_clock::now();
             if (id == "pso") {
                 PSOConfig cfg;
-                cfg.num_particles = pop_size;
+                cfg.population_size = pop_size;
                 cfg.max_epochs = epochs;
                 cfg.patience = 0;
                 cfg.record_history = true;
                 cfg.seed = seed;
-                res = ParticleSwarm::solve_continuous(2, bounds, wrapped, cfg);
+                res = ParticleSwarm::solve_continuous(2, bounds, eval_radius, cfg, observer);
             } else {
                 SAConfig cfg;
                 cfg.initial_temp = 20.0;
                 cfg.min_temp = 1e-8;
-                cfg.max_iterations = epochs * 20;
+                cfg.max_epochs = epochs * 20;
                 cfg.step_scale = std::max(1.0, (high - low) * 0.06);
                 cfg.record_history = true;
                 cfg.seed = seed + 1;
                 res = SimulatedAnnealing::solve_continuous(
-                    2, bounds, wrapped, cfg, cooling::exponential(0.998));
+                    2, bounds, eval_radius, cfg, cooling::exponential(0.998), observer);
             }
-            const double ms = detail::elapsed_ms(t0);
+            const double ms = res.elapsed_ms;
             detail::emit_progress(on_progress, name, prog_offset, res.best_score);
 
             web_json::Value obj = web_json::Value::object();

@@ -1,9 +1,10 @@
-#include "gacha/metaheuristics/de.hpp"
-#include "gacha/metaheuristics/ga.hpp"
-#include "gacha/metaheuristics/pso.hpp"
-#include "gacha/metaheuristics/sa.hpp"
-#include "gacha/metaheuristics/woa.hpp"
-#include "gacha/utilities/benchmarks.hpp"
+#include "gacha/algorithms/evolutionary/de.hpp"
+#include "gacha/algorithms/evolutionary/ga.hpp"
+#include "gacha/algorithms/swarm/pso.hpp"
+#include "gacha/algorithms/swarm/woa.hpp"
+#include "gacha/algorithms/trajectory/sa.hpp"
+#include "gacha/benchmarks/functions.hpp"
+#include "gacha/metrics/single_objective.hpp"
 #include "test_common.hpp"
 
 #include <cmath>
@@ -26,7 +27,7 @@ void test_continuous_solvers() {
 
     // 1. ParticleSwarm (unbounded + bounded + history + default seed reproducibility)
     gacha::PSOConfig pso_cfg;
-    pso_cfg.num_particles = 50;
+    pso_cfg.population_size = 50;
     pso_cfg.max_epochs = 250;
     pso_cfg.patience = 0;
     pso_cfg.record_history = true;
@@ -83,7 +84,7 @@ void test_continuous_solvers() {
     gacha::SAConfig sa_cfg;
     sa_cfg.initial_temp = 50.0;
     sa_cfg.min_temp = 1e-8;
-    sa_cfg.max_iterations = 8000;
+    sa_cfg.max_epochs = 8000;
     auto sa_res = gacha::SimulatedAnnealing::solve_continuous(
         4, clamp_bounds, gacha::benchmarks::sphere, sa_cfg, gacha::cooling::exponential(0.998));
     GACHA_CHECK(sa_res.best_score < 1e-2);
@@ -102,6 +103,47 @@ void test_continuous_solvers() {
     for (double x : ga_res.best_solution) {
         GACHA_CHECK(x >= -5.12 && x <= 5.12);
     }
+
+    // 6. NFE budget, target_score early stop, Observer, and per-dimension ContinuousBounds
+    gacha::DEConfig budget_cfg;
+    budget_cfg.population_size = 20;
+    budget_cfg.max_epochs = 0;
+    budget_cfg.max_evals = 250;
+    budget_cfg.patience = 0;
+    int observer_calls = 0;
+    auto budget_res = gacha::DifferentialEvolution::solve_continuous(
+        3,
+        gacha::ContinuousBounds::clamp({-2.0, -5.0, 1.0}, {2.0, 5.0, 3.0}),
+        gacha::benchmarks::sphere,
+        budget_cfg,
+        [&](const gacha::EpochSnapshot<std::vector<double>, double> &snap) {
+            ++observer_calls;
+            GACHA_CHECK(snap.population.size() == 20);
+        });
+    GACHA_CHECK(budget_res.eval_count <= 250);
+    GACHA_CHECK(budget_res.stop_reason == gacha::StopReason::MaxEvals);
+    GACHA_CHECK(observer_calls > 0);
+    GACHA_CHECK(budget_res.best_solution[2] >= 1.0 && budget_res.best_solution[2] <= 3.0);
+
+    gacha::DEConfig target_cfg;
+    target_cfg.population_size = 30;
+    target_cfg.max_epochs = 300;
+    target_cfg.target_score = 1e-3;
+    auto target_res = gacha::DifferentialEvolution::solve_continuous(
+        3, clamp_bounds, gacha::benchmarks::sphere, target_cfg);
+    GACHA_CHECK(target_res.best_score <= 1e-3);
+    GACHA_CHECK(target_res.stop_reason == gacha::StopReason::TargetReached);
+
+    // Multi-seed helper
+    auto runs = gacha::metrics::run_multi_seed(4, 100, [&](std::uint32_t s) {
+        gacha::DEConfig c;
+        c.population_size = 25;
+        c.max_epochs = 80;
+        c.seed = s;
+        return gacha::DifferentialEvolution::solve_continuous(3, clamp_bounds, gacha::benchmarks::sphere, c);
+    });
+    const auto stats = gacha::metrics::summarize_runs(runs, 1e-2);
+    GACHA_CHECK(stats.runs == 4 && stats.success_rate == 1.0);
 }
 
 void test_continuous_validation() {

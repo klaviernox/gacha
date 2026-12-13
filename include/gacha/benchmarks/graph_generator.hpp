@@ -1,7 +1,7 @@
 #pragma once
 
-#include "dsu.hpp"
-#include "validation.hpp"
+#include "../core/validation.hpp"
+#include "../utilities/dsu.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,8 +11,7 @@
 #include <ranges>
 #include <vector>
 
-namespace gacha {
-namespace graph {
+namespace gacha::graph {
 
 using AdjacencyList = std::vector<std::vector<int>>;
 using AdjacencyMatrix = std::vector<std::vector<int>>;
@@ -97,8 +96,7 @@ AdjacencyList random_graph(int size, int extra_edges, RNG &rng) {
     return g;
 }
 
-inline AdjacencyList random_graph(int size, int extra_edges = 0,
-                                  std::uint32_t seed = 42) {
+inline AdjacencyList random_graph(int size, int extra_edges = 0, std::uint32_t seed = 42) {
     std::mt19937 rng(seed);
     return random_graph(size, extra_edges, rng);
 }
@@ -121,7 +119,7 @@ inline AdjacencyList complete_graph(int size) {
 }
 
 /**
- * @brief Generate a connected random sparse undirected graph (O(n log n) to O(n sqrt(n)) edges).
+ * @brief Generate a connected random sparse undirected graph.
  */
 template <typename RNG = std::mt19937>
 AdjacencyList sparse_graph(int size, RNG &rng) {
@@ -193,9 +191,6 @@ inline AdjacencyList bipartite_graph(int size, std::uint32_t seed = 42) {
     return bipartite_graph(size, rng);
 }
 
-/**
- * @brief Convert an unweighted adjacency list to an adjacency matrix.
- */
 inline AdjacencyMatrix to_adjacency_matrix(const AdjacencyList &graph) {
     const int n = static_cast<int>(graph.size());
     AdjacencyMatrix matrix(n, std::vector<int>(n, 0));
@@ -207,14 +202,11 @@ inline AdjacencyMatrix to_adjacency_matrix(const AdjacencyList &graph) {
     return matrix;
 }
 
-/**
- * @brief Generate a symmetric complete weighted distance matrix for TSP.
- */
 template <typename RNG = std::mt19937>
 AdjacencyMatrix weighted_complete_graph(int size, int min_weight, int max_weight, RNG &rng) {
     gacha::detail::require(size > 1, "graph::weighted_complete_graph: size must be > 1");
     gacha::detail::require(min_weight <= max_weight,
-                              "graph::weighted_complete_graph: min_weight must be <= max_weight");
+                           "graph::weighted_complete_graph: min_weight must be <= max_weight");
     AdjacencyMatrix dist(size, std::vector<int>(size, 0));
     std::uniform_int_distribution<int> w_dist(min_weight, max_weight);
     for (int i = 0; i < size; ++i) {
@@ -227,11 +219,12 @@ AdjacencyMatrix weighted_complete_graph(int size, int min_weight, int max_weight
     return dist;
 }
 
-inline AdjacencyMatrix weighted_complete_graph(int size, int min_weight = 10, int max_weight = 1000,
+inline AdjacencyMatrix weighted_complete_graph(int size,
+                                               int min_weight = 10,
+                                               int max_weight = 1000,
                                                std::uint32_t seed = 42) {
     std::mt19937 rng(seed);
     return weighted_complete_graph(size, min_weight, max_weight, rng);
 }
 
-} // namespace graph
-} // namespace gacha
+} // namespace gacha::graph

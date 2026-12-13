@@ -1,5 +1,5 @@
-#include "gacha/metaheuristics/pso.hpp"
-#include "gacha/metaheuristics/sa.hpp"
+#include "gacha/algorithms/swarm/pso.hpp"
+#include "gacha/algorithms/trajectory/sa.hpp"
 #include "gacha/utilities/svg.hpp"
 
 #include <algorithm>
@@ -144,7 +144,7 @@ int main(int argc, char **argv) {
         // Continuous PSO
         auto t1 = std::chrono::steady_clock::now();
         gacha::PSOConfig pso_cfg;
-        pso_cfg.num_particles = 200;
+        pso_cfg.population_size = 200;
         pso_cfg.max_epochs = 400;
         pso_cfg.patience = 20;
         pso_cfg.seed = rng();
@@ -165,7 +165,7 @@ int main(int argc, char **argv) {
         sa_cfg.initial_temp = 3000.0;
         sa_cfg.min_temp = 1e-4;
         sa_cfg.seed = rng();
-        auto sa_res = gacha::SimulatedAnnealing::solve<std::vector<double>, double>(
+        auto sa_res = gacha::SimulatedAnnealing::solve(
             centroid,
             [&](const std::vector<double> &center) { return max_dist_sq(points, center); },
             [](double a, double b) { return a < b; },
@@ -178,8 +178,8 @@ int main(int argc, char **argv) {
                 }
                 return next;
             },
-            gacha::cooling::exponential(0.998),
-            sa_cfg);
+            sa_cfg,
+            gacha::cooling::exponential(0.998));
         auto t4 = std::chrono::steady_clock::now();
         const auto sa_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count();
         const double sa_radius = std::sqrt(sa_res.best_score);

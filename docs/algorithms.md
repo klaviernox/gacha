@@ -1,60 +1,88 @@
-# Algorithms & Utilities
+# Algorithms, Metrics & Utilities
 
 All headers live under `include/gacha/` and require only the C++23 standard library (`cxx_std_23`). Include `<gacha/gacha.hpp>` for everything, or include individual headers below.
 
 ## Unified API Contract
 
 - **Entry naming by problem encoding**:
-  - Generic kernel: `Solver::solve(...)` for custom state/genome representations
-  - Continuous optimization: `solve_continuous(dimension, low, high, fitness, config)` and `solve_continuous(dimension, bounds, fitness, config)`
-  - Integer vectors: `solve_discrete(dimension, min_val, max_val, eval, [is_better,] config)`
-  - Permutations: `solve_permutation(n, eval, [is_better,] config)`
-- **Default minimization**: `is_better` is optional on all discrete/permutation convenience wrappers (`std::less<>` by default; pass `std::greater<>{}` to maximize).
-- **Single-objective result type** ([utilities/result.hpp](../include/gacha/utilities/result.hpp)): every single-objective solver returns `OptimizationResult<Solution, Score>` with uniform fields: `best_score`, `best_solution`, `converged_step`, `total_steps`, and `history`.
-- **Domain-agnostic metaheuristics**: every algorithm in `include/gacha/metaheuristics/` is decoupled from problem-specific schemas (graph adjacency matrices, TSP layouts, etc.) and validates preconditions at entry with `std::invalid_argument` even in Release builds.
+  - Generic kernel: `Solver::solve(...)` for custom state/genome representations (auto-deduces `Score`)
+  - Continuous optimization: `solve_continuous(dimension, low, high, fitness, config, observer)` and `solve_continuous(dimension, bounds, fitness, config, observer)`
+  - Integer vectors: `solve_discrete(dimension, min_val, max_val, eval, [is_better,] config, observer)`
+  - Permutations: `solve_permutation(n, eval, [is_better,] config, observer)`
+- **Default minimization**: `is_better` is optional on generic, discrete, and permutation wrappers (`concepts::LessComparator` by default; pass `std::greater<>{}` or `concepts::GreaterComparator{}` to maximize).
+- **Shared `RunOptions` & Stopping Criteria** ([core/stop.hpp](../include/gacha/core/stop.hpp)): every iterative solver config inherits `RunOptions` (`max_epochs`, `max_evals` NFE budget, `patience`, `improve_eps`, `target_score`, `record_history`, `seed`).
+- **Unified Result Types** ([core/result.hpp](../include/gacha/core/result.hpp)):
+  - Single-objective: `OptimizationResult<Solution, Score>` (`best_score`, `best_solution`, `converged_step`, `total_steps`, `eval_count`, `elapsed_ms`, `stop_reason`, `history`, `history_evals`).
+  - Multi-objective: `MultiObjectiveResult<Genome>` (`pareto_front`, `total_steps`, `eval_count`, `elapsed_ms`, `stop_reason`, `history`, `history_evals`).
+- **Zero-Overhead Observability** ([core/observer.hpp](../include/gacha/core/observer.hpp)): all iterative solvers accept an optional `Observer` callable receiving `EpochSnapshot` / `MOEpochSnapshot` per epoch (defaults to `NoopObserver`).
 
-## Exact Graph Search (`include/gacha/search/`)
-
-| Header | Main API | Notes |
-|---|---|---|
-| `search/moastar.hpp` | `GridMOAStar::solve` | NAMOA\*-style Multi-Objective A\* on 4-neighbor obstacle grids with optional mandatory keypoints, Tarjan dead-end trimming, corridor contraction, backward Dijkstra + Kruskal MST admissible heuristic, and Pareto dominance pruning |
-
-## Metaheuristics (`include/gacha/metaheuristics/`)
-
-| Header | Main API | Problem Domains & Notes |
-|---|---|---|
-| `metaheuristics/ga.hpp` | `GeneticAlgorithm::solve`, `solve_continuous`, `solve_discrete`, `solve_permutation` | Generic $(\mu + \lambda)$ elitist GA; SBX/polynomial mutation for continuous, OX1 + swap/2-opt for permutation |
-| `metaheuristics/hlns.hpp` | `LargeNeighborhoodSearch::solve`, `TraceGuidedHLNS::solve_permutation` | Destroy-and-Repair LNS and permutation GA combined with an elite edge-transition trace matrix |
-| `metaheuristics/nsga2.hpp` | `NSGA2::solve`, `solve_continuous`, `solve_discrete`, `solve_permutation` | Non-dominated Sorting GA-II with crowding distance, SBX crossover, and polynomial mutation |
-| `metaheuristics/coeas.hpp` | `COEAS::solve`, `solve_discrete`, `solve_permutation` | Dual-population Cooperative EA ($P_C$ strict + $P_D$ relaxed helper + elite archive $EA$, scalar fitness maximization) |
-| `metaheuristics/de.hpp` | `DifferentialEvolution::solve_continuous` | Continuous minimization (`DEStrategy::Rand1Bin` and `DEStrategy::Best1Bin`) with `ContinuousBounds` |
-| `metaheuristics/woa.hpp` | `WhaleOptimization::solve_continuous`, `solve_discrete`, `HybridGAWOA::solve_discrete` | Continuous/discrete Whale Optimization and hybrid GA+WOA (`HGWA`) switching on stagnation |
-| `metaheuristics/pso.hpp` | `ParticleSwarm::solve_continuous`, `ParticleSwarm::solve_discrete`, `HybridPSOSA::solve_discrete` | Domain-agnostic continuous & discrete PSO, plus hybrid PSO+SA discrete refinement |
-| `metaheuristics/sa.hpp` | `SimulatedAnnealing::solve`, `solve_continuous`, `solve_discrete`, `solve_permutation` | Generic & out-of-the-box Simulated Annealing with 5 cooling schedules |
-| `metaheuristics/tabu.hpp` | `TabuSearch::solve`, `solve_discrete`, `solve_permutation` | Generic & out-of-the-box Tabu Search (`tabu_tenure`) with aspiration criterion |
-| `metaheuristics/aco.hpp` | `AntColony::solve_permutation`, `AntColony::heuristic_from_costs` | Domain-agnostic Rank-Based Ant System for arbitrary permutation optimization (optional edge heuristic matrix) |
-
-## Utilities (`include/gacha/utilities/`)
+## Core & Encodings (`include/gacha/core/`, `include/gacha/encoding/`)
 
 | Header | Main API | Notes |
 |---|---|---|
-| `utilities/result.hpp` | `OptimizationResult<Solution, Score>`, `ExpectedResult<T>`, `try_solve` | Unified return type and `std::expected`-based non-throwing solver wrapper |
-| `utilities/concepts.hpp` | `concepts::{RngInitializer, Evaluator, ScoreComparator, ContinuousObjective, MultiObjectiveObjective, ...}` | C++20/23 concept constraints and concept-constrained comparators (`LessComparator`, `GreaterComparator`) |
-| `utilities/bounds.hpp` | `ContinuousBounds`, `apply_bounds` | `BoundaryMode::Unconstrained`, `Clamp`, and `Reflect` domain policies shared across all continuous solvers |
-| `utilities/benchmarks.hpp` | `benchmarks::sphere`, `rastrigin`, `rosenbrock`, `ackley`, `zdt1`, `zdt3` | Single-objective and bi-objective (`ZDT1`, `ZDT3`) standard test functions |
+| `core/stop.hpp` | `RunOptions`, `StopReason`, `detail::StopTracker` | Shared NFE budget (`max_evals`), stagnation patience, target score, timing |
+| `core/observer.hpp` | `NoopObserver`, `EpochSnapshot`, `MOEpochSnapshot` | Zero-cost when omitted; streams per-epoch population and front snapshots |
+| `core/bounds.hpp` | `ContinuousBounds`, `apply_bounds` | `Unconstrained`, `Clamp`, and `Reflect` supporting uniform and per-dimension `[low_vec, high_vec]` |
+| `core/concepts.hpp` | `concepts::{Evaluator, ScoreComparator, CoolingSchedule, EpochObserver, ...}` | C++20/23 concept constraints |
+| `core/pareto.hpp` | `pareto::ParetoMap`, `strictly_dominates`, `weakly_dominates`, `filter_nondominated` | Arbitrary-dimension minimization Pareto container and dominance helpers |
+| `core/result.hpp` | `OptimizationResult`, `MultiObjectiveResult`, `ExpectedResult`, `try_solve` | Unified results and `std::expected` non-throwing wrapper |
+| `encoding/continuous.hpp` | `ContinuousSpace`, `sample_continuous`, `sbx_crossover`, `polynomial_mutation` | Continuous space + heterogeneous-bound SBX and polynomial mutation |
+| `encoding/discrete.hpp` | `DiscreteSpace`, `random_discrete`, `discrete_single_point_crossover`, `discrete_uniform_crossover`, `mutate_discrete` | Integer vector space and operators |
+| `encoding/permutation.hpp` | `PermutationSpace`, `random_permutation`, `order_crossover`, `mutate_permutation`, `apply_2opt` | Permutation space, OX1, swap/2-opt operators |
+
+## Optimization Algorithms (`include/gacha/algorithms/`)
+
+### Trajectory Search (`algorithms/trajectory/`)
+
+| Header | Main API | Notes |
+|---|---|---|
+| `algorithms/trajectory/sa.hpp` | `SimulatedAnnealing::{solve, refine, solve_continuous, solve_discrete, solve_permutation}` | Zero-overhead templated cooling schedules (`cooling::exponential`, `linear`, `inverse`, `quick`, `logarithmic`) |
+| `algorithms/trajectory/tabu.hpp` | `TabuSearch::{solve, solve_discrete, solve_permutation}` | Adaptive full/sampled neighborhood exploration with aspiration criterion |
+| `algorithms/trajectory/lns.hpp` | `LargeNeighborhoodSearch::{solve, solve_discrete, solve_permutation}` | Destroy-and-Repair local search with ruin-and-reinsert + 2-opt |
+
+### Evolutionary Algorithms (`algorithms/evolutionary/`)
+
+| Header | Main API | Notes |
+|---|---|---|
+| `algorithms/evolutionary/ga.hpp` | `GeneticAlgorithm::{solve, solve_continuous, solve_discrete, solve_permutation}` | $(\mu + \lambda)$ elitist GA |
+| `algorithms/evolutionary/de.hpp` | `DifferentialEvolution::solve_continuous` | `DEStrategy::{Rand1Bin, Best1Bin, CurrentToBest1Bin}` |
+| `algorithms/evolutionary/nsga2.hpp` | `NSGA2::{solve, solve_continuous, solve_discrete, solve_permutation}` | Fast non-dominated sorting, crowding distance, returns `MultiObjectiveResult` |
+| `algorithms/evolutionary/coeas.hpp` | `COEAS::{solve, solve_discrete, solve_permutation}` | Dual-population cooperative EA ($P_C$ strict + $P_D$ relaxed helper + archive) |
+
+### Swarm Intelligence (`algorithms/swarm/`)
+
+| Header | Main API | Notes |
+|---|---|---|
+| `algorithms/swarm/pso.hpp` | `ParticleSwarm::{solve_continuous, solve_discrete}` | Unified continuous & discrete PSO kernel |
+| `algorithms/swarm/woa.hpp` | `WhaleOptimization::{solve_continuous, solve_discrete}` | Unified continuous & discrete Whale Optimization kernel |
+| `algorithms/swarm/aco.hpp` | `AntColony::{solve_permutation, heuristic_from_costs}` | Rank-Based Ant System for permutation optimization |
+
+### Hybrids (`algorithms/hybrids/`)
+
+| Header | Main API | Notes |
+|---|---|---|
+| `algorithms/hybrids/pso_sa.hpp` | `HybridPSOSA::solve_discrete` | Discrete PSO + `SimulatedAnnealing::refine` sharing one NFE budget |
+| `algorithms/hybrids/ga_woa.hpp` | `HybridGAWOA::solve_discrete` | Stagnation-driven switching between discrete GA and discrete WOA |
+| `algorithms/hybrids/trace_hlns.hpp` | `TraceGuidedHLNS::solve_permutation` | Permutation GA + elite edge-transition trace matrix + Destroy-and-Repair |
+
+### Exact Graph Search (`algorithms/graph/`)
+
+| Header | Main API | Notes |
+|---|---|---|
+| `algorithms/graph/grid_moastar.hpp` | `GridMOAStar::solve` | NAMOA\* with Tarjan dead-end trimming, corridor contraction, backward Dijkstra + Kruskal MST heuristic |
+
+## Evaluation Metrics & Benchmarks (`include/gacha/metrics/`, `include/gacha/benchmarks/`)
+
+| Header | Main API | Notes |
+|---|---|---|
+| `metrics/single_objective.hpp` | `metrics::summarize_runs`, `area_over_convergence`, `area_over_convergence_nfe`, `run_multi_seed` | Multi-seed statistics (`mean`, `std_dev`, `median`, `q25`, `q75`, `success_rate`, `ert`, `mean_evals`, `mean_ms`) and AOC |
+| `metrics/multi_objective.hpp` | `metrics::hypervolume_2d`, `hypervolume`, `gd`, `igd`, `igd_plus`, `spacing`, `spread`, `extract_objectives` | Exact $O(N \log N)$ 2D HV, Monte Carlo $M \ge 3$ HV, GD, IGD, IGD+, Spacing, and Spread |
+| `benchmarks/functions.hpp` | `benchmarks::{sphere, rastrigin, rosenbrock, ackley, griewank, schwefel, zdt1, zdt3, zdt1_reference_front, zdt3_reference_front}` | Standard continuous and bi-objective benchmarks with analytical Pareto front generators |
+| `benchmarks/graph_generator.hpp` | `graph::{random_tree, random_graph, complete_graph, sparse_graph, bipartite_graph, weighted_complete_graph}` | Deterministic seeded graph and TSP distance matrix generators |
+
+## Utilities & Visualization (`include/gacha/utilities/`)
+
+| Header | Main API | Notes |
+|---|---|---|
 | `utilities/dsu.hpp` | `DisjointSetUnion` | Path compression + union by size |
-| `utilities/graph_generator.hpp` | `graph::random_tree`, `random_graph`, `complete_graph`, `sparse_graph`, `bipartite_graph`, `weighted_complete_graph` | Deterministic seeded graph and TSP distance matrix generators |
-| `utilities/operators.hpp` | `detail::{sbx_crossover, polynomial_mutation, random_discrete, mutate_discrete, random_permutation, order_crossover, mutate_permutation, apply_2opt}` | Shared continuous, discrete, and permutation operators reused across solvers |
-| `utilities/pareto.hpp` | `pareto::ParetoMap`, `strictly_dominates`, `weakly_dominates`, `filter_nondominated` | Arbitrary-dimension minimization Pareto front container and dominance helpers |
-| `utilities/svg.hpp` | `svg::render_convergence`, `svg::render_pareto_front`, `svg::render_xy_chart`, `svg::render_dual_xy_chart`, `svg::render_grid_paths`, `svg::render_tsp_tour`, `svg::render_enclosing_ball`, `svg::save_svg` | Zero-dependency standalone `.svg` vector export for plots, scaling benchmarks, and spatial layouts |
-| `utilities/validation.hpp` | `detail::require` | Release-active precondition checks throwing `std::invalid_argument` |
-
-## Convergence History
-
-Every iterative solver config (`PSOConfig`, `WOAConfig`, `HybridGAWOAConfig`, `DEConfig`, `SAConfig`, `TabuConfig`, `ACOConfig`, `GAConfig`, `COEASConfig`, `LNSConfig`, `HLNSConfig`, `NSGA2Config`) accepts:
-
-```cpp
-cfg.record_history = true;
-```
-
-When enabled, `result.history` records the best-so-far objective value (or rank-0 front snapshot in `NSGA2`) after each epoch or iteration.
+| `utilities/svg.hpp` | `svg::{render_convergence, render_pareto_front, render_xy_chart, render_dual_xy_chart, render_grid_paths, render_tsp_tour, render_enclosing_ball, save_svg}` | Zero-dependency standalone `.svg` vector export |

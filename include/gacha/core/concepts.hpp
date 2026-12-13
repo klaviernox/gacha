@@ -57,7 +57,16 @@ concept ContinuousObjective =
 template <typename EvalFn>
 concept MultiObjectiveObjective =
     std::invocable<EvalFn &, const std::vector<double> &> &&
-    std::convertible_to<std::invoke_result_t<EvalFn &, const std::vector<double> &>, std::vector<double>>;
+    std::convertible_to<std::invoke_result_t<EvalFn &, const std::vector<double> &>,
+                        std::vector<double>>;
+
+/**
+ * @brief Multi-objective evaluation function over an arbitrary @p Genome.
+ */
+template <typename EvalFn, typename Genome>
+concept MultiObjectiveEvaluator =
+    std::invocable<EvalFn &, const Genome &> &&
+    std::convertible_to<std::invoke_result_t<EvalFn &, const Genome &>, std::vector<double>>;
 
 /**
  * @brief Binary crossover operator combining two parent genomes into an offspring genome.
@@ -65,7 +74,8 @@ concept MultiObjectiveObjective =
 template <typename Fn, typename Genome>
 concept CrossoverOperator =
     std::invocable<Fn &, const Genome &, const Genome &, std::mt19937 &> &&
-    std::convertible_to<std::invoke_result_t<Fn &, const Genome &, const Genome &, std::mt19937 &>, Genome>;
+    std::convertible_to<std::invoke_result_t<Fn &, const Genome &, const Genome &, std::mt19937 &>,
+                        Genome>;
 
 /**
  * @brief Unary mutation / neighborhood proposal operator on a genome.
@@ -82,6 +92,20 @@ template <typename Fn, typename Genome>
 concept DistanceMetric =
     std::invocable<Fn &, const Genome &, const Genome &> &&
     std::convertible_to<std::invoke_result_t<Fn &, const Genome &, const Genome &>, double>;
+
+/**
+ * @brief Cooling schedule callable for Simulated Annealing: `(double temp, int iter) -> double`.
+ */
+template <typename Fn>
+concept CoolingSchedule =
+    std::invocable<Fn &, double, int> &&
+    std::convertible_to<std::invoke_result_t<Fn &, double, int>, double>;
+
+/**
+ * @brief Observer callback invoked at the end of each iteration/epoch.
+ */
+template <typename ObsFn, typename Event>
+concept EpochObserver = std::invocable<ObsFn &, const Event &>;
 
 /**
  * @brief Stateless minimization comparator constrained by C++20/23 concepts.

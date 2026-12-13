@@ -1,8 +1,8 @@
-#include "gacha/metaheuristics/aco.hpp"
-#include "gacha/metaheuristics/ga.hpp"
-#include "gacha/utilities/graph_generator.hpp"
-#include "gacha/metaheuristics/hlns.hpp"
-#include "gacha/metaheuristics/sa.hpp"
+#include "gacha/algorithms/evolutionary/ga.hpp"
+#include "gacha/algorithms/hybrids/trace_hlns.hpp"
+#include "gacha/algorithms/swarm/aco.hpp"
+#include "gacha/algorithms/trajectory/sa.hpp"
+#include "gacha/benchmarks/graph_generator.hpp"
 #include "gacha/utilities/svg.hpp"
 
 #include <algorithm>
@@ -148,7 +148,7 @@ int main(int argc, char **argv) {
         // Ant Colony Optimization on TSP
         auto t3 = std::chrono::steady_clock::now();
         gacha::ACOConfig aco_cfg;
-        aco_cfg.ant_count = 40;
+        aco_cfg.population_size = 40;
         aco_cfg.max_epochs = 30;
         aco_cfg.seed = rng();
         auto aco_res = gacha::AntColony::solve_permutation(

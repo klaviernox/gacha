@@ -1,6 +1,6 @@
-#include "gacha/metaheuristics/nsga2.hpp"
-#include "gacha/utilities/benchmarks.hpp"
-#include "gacha/utilities/graph_generator.hpp"
+#include "gacha/algorithms/evolutionary/nsga2.hpp"
+#include "gacha/benchmarks/functions.hpp"
+#include "gacha/benchmarks/graph_generator.hpp"
 #include "gacha/utilities/svg.hpp"
 
 #include <algorithm>

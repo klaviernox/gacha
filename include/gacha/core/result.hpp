@@ -1,6 +1,10 @@
 #pragma once
 
+#include "pareto.hpp"
+#include "stop.hpp"
+
 #include <concepts>
+#include <cstddef>
 #include <exception>
 #include <expected>
 #include <functional>
@@ -20,7 +24,35 @@ struct OptimizationResult {
     Solution best_solution{};
     int converged_step = 0;
     int total_steps = 0;
+    std::size_t eval_count = 0;
+    double elapsed_ms = 0.0;
+    StopReason stop_reason = StopReason::MaxEpochs;
     std::vector<Score> history{};
+    std::vector<std::size_t> history_evals{};
+};
+
+/**
+ * @brief Single non-dominated solution in a multi-objective Pareto front.
+ */
+template <typename Genome>
+struct ParetoSolution {
+    Genome genome;
+    pareto::CostVector objectives;
+    double crowding_distance = 0.0;
+};
+
+/**
+ * @brief Unified result structure returned by multi-objective optimizers (e.g., NSGA-II).
+ */
+template <typename Genome>
+struct MultiObjectiveResult {
+    std::vector<ParetoSolution<Genome>> pareto_front;
+    int total_steps = 0;
+    std::size_t eval_count = 0;
+    double elapsed_ms = 0.0;
+    StopReason stop_reason = StopReason::MaxEpochs;
+    std::vector<std::vector<pareto::CostVector>> history{};
+    std::vector<std::size_t> history_evals{};
 };
 
 /**
