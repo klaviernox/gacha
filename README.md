@@ -11,7 +11,7 @@
 
 - **WebAssembly Interactive Playground**: Zero-dependency browser lab under `web/` (`GridMOAStar` editor, TSP arena, 2D continuous contour swarm replay, `NSGA2` front animation, Min-Ball, Web Worker progress, and direct `.svg` export) auto-deployed via GitHub Pages
 
-See the interactive [WebAssembly Playground](https://phlzy.github.io/gacha/), [docs/algorithms.md](docs/algorithms.md) for the full module reference, and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries and SVG export.
+See the interactive [WebAssembly Playground](https://klaviernox.github.io/gacha/), [docs/algorithms.md](docs/algorithms.md) for the full module reference, and [docs/benchmarks.md](docs/benchmarks.md) for benchmark binaries and SVG export.
 
 ## Visual Showcase
 
@@ -55,7 +55,7 @@ Links cleanly via `gacha::gacha` (`FetchContent` automatically disables examples
 include(FetchContent)
 FetchContent_Declare(
   gacha
-  GIT_REPOSITORY https://github.com/phlzy/gacha.git
+  GIT_REPOSITORY https://github.com/klaviernox/gacha.git
   GIT_TAG master
 )
 FetchContent_MakeAvailable(gacha)
