@@ -1,3 +1,5 @@
+#include "gacha/algorithms/evolutionary/cmaes.hpp"
+#include "gacha/algorithms/swarm/pso.hpp"
 #include "gacha/benchmarks/functions.hpp"
 #include "gacha/benchmarks/graph_generator.hpp"
 #include "gacha/core/batch_eval.hpp"
@@ -5,6 +7,7 @@
 #include "gacha/core/constraints.hpp"
 #include "gacha/core/pareto.hpp"
 #include "gacha/encoding/discrete.hpp"
+#include "gacha/metrics/experiment.hpp"
 #include "gacha/metrics/multi_objective.hpp"
 #include "gacha/metrics/single_objective.hpp"
 #include "gacha/utilities/dsu.hpp"
@@ -251,6 +254,107 @@ void test_svg_rendering() {
     GACHA_EXPECT_INVALID((void)gacha::svg::render_pareto_front({}));
     GACHA_EXPECT_INVALID((void)gacha::svg::render_enclosing_ball({{0.0, 0.0}}, {0.0, 0.0}, -1.0));
     GACHA_EXPECT_INVALID((void)gacha::svg::render_xy_chart({"Empty", "X", "Y", {}, false, true}));
+
+    const std::string bands = gacha::svg::render_convergence_bands(
+        {
+            gacha::svg::SvgBandSeries{
+                "CMA-ES",
+                {100.0, 400.0, 800.0},
+                {10.0, 2.0, 0.5},
+                {5.0, 1.0, 0.2},
+                {20.0, 4.0, 1.0},
+                "",
+            },
+            gacha::svg::SvgBandSeries{
+                "PSO",
+                {100.0, 400.0, 800.0},
+                {12.0, 6.0, 3.0},
+                {8.0, 4.0, 1.5},
+                {18.0, 9.0, 5.0},
+                "",
+            },
+        },
+        {720, 400, "NFE Convergence Bands", "Evaluations (NFE)", "Best f(x)", true});
+    GACHA_CHECK(contains(bands, "<polygon ") && contains(bands, "<polyline ") &&
+                contains(bands, "CMA-ES") && contains(bands, "</svg>"));
+
+    const std::string box = gacha::svg::render_boxplot(
+        {
+            {"CMA-ES", {0.01, 0.02, 0.03, 0.05, 0.08}, ""},
+            {"PSO", {1.2, 2.4, 3.1, 4.5, 6.0}, ""},
+        },
+        {640, 380, "Final Distribution", "Solver", "Best f(x)", true});
+    GACHA_CHECK(contains(box, "<rect ") && contains(box, "CMA-ES") && contains(box, "</svg>"));
+
+    GACHA_EXPECT_INVALID((void)gacha::svg::render_convergence_bands({}));
+    GACHA_EXPECT_INVALID((void)gacha::svg::render_boxplot({}));
+}
+
+void test_experiment_harness() {
+    // NFE resampling (stepwise ZOH over eval budget)
+    const std::vector<double> hist{10.0, 5.0, 1.0};
+    const std::vector<std::size_t> evals{10, 30, 50};
+    const auto curve = gacha::metrics::resample_history_nfe(
+        hist, evals, std::array<double, 4>{10.0, 20.0, 40.0, 50.0});
+    GACHA_CHECK(curve.size() == 4);
+    GACHA_CHECK(std::abs(curve[0] - 10.0) < 1e-12);
+    GACHA_CHECK(std::abs(curve[1] - 10.0) < 1e-12);
+    GACHA_CHECK(std::abs(curve[2] - 5.0) < 1e-12);
+    GACHA_CHECK(std::abs(curve[3] - 1.0) < 1e-12);
+
+    // Mann-Whitney U significance: clearly separated vs identical samples
+    const std::vector<double> better{0.01, 0.02, 0.03, 0.04, 0.05};
+    const std::vector<double> worse{1.1, 1.2, 1.3, 1.4, 1.5};
+    const auto mw_diff = gacha::metrics::mann_whitney_u(better, worse, 0.05, false);
+    GACHA_CHECK(mw_diff.outcome == 1);
+    GACHA_CHECK(mw_diff.p_value < 0.05);
+
+    const auto mw_same = gacha::metrics::mann_whitney_u(better, better, 0.05, false);
+    GACHA_CHECK(mw_same.outcome == 0);
+
+    // Full solver benchmark runner + baseline comparison + Markdown/CSV export
+    std::vector<gacha::metrics::SolverBenchmarkRecord<std::vector<double>, double>> recs;
+    recs.push_back(gacha::metrics::run_solver_benchmark(
+        "CMA-ES", "sphere", 5, 42,
+        [](std::uint32_t s) {
+            gacha::CMAESConfig cfg;
+            cfg.max_epochs = 0;
+            cfg.max_evals = 600;
+            cfg.patience = 0;
+            cfg.record_history = true;
+            cfg.seed = s;
+            return gacha::CMAES::solve_continuous(
+                3, gacha::ContinuousBounds::clamp(-5.0, 5.0), gacha::benchmarks::sphere, cfg);
+        },
+        1e-2, false, 15, 600));
+    recs.push_back(gacha::metrics::run_solver_benchmark(
+        "PSO", "sphere", 5, 142,
+        [](std::uint32_t s) {
+            gacha::PSOConfig cfg;
+            cfg.population_size = 20;
+            cfg.max_epochs = 0;
+            cfg.max_evals = 600;
+            cfg.patience = 0;
+            cfg.record_history = true;
+            cfg.seed = s;
+            return gacha::ParticleSwarm::solve_continuous(
+                3, gacha::ContinuousBounds::clamp(-5.0, 5.0), gacha::benchmarks::sphere, cfg);
+        },
+        1e-2, false, 15, 600));
+
+    GACHA_CHECK(recs[0].runs.size() == 5);
+    GACHA_CHECK(recs[0].nfe_curve.eval_grid.size() == 15);
+    gacha::metrics::compare_against_baseline<std::vector<double>, double>(recs, 0, 0.05, false);
+    GACHA_CHECK(recs[0].vs_baseline.has_value() && recs[0].vs_baseline->outcome == 0);
+    GACHA_CHECK(recs[1].vs_baseline.has_value());
+
+    const std::string md =
+        gacha::metrics::format_markdown_table<std::vector<double>, double>(recs);
+    const std::string csv = gacha::metrics::format_csv_table<std::vector<double>, double>(recs);
+    GACHA_CHECK(md.find("| Problem |") != std::string::npos &&
+                md.find("CMA-ES") != std::string::npos);
+    GACHA_CHECK(csv.find("problem,solver,runs") != std::string::npos &&
+                csv.find("sphere,CMA-ES,5") != std::string::npos);
 }
 
 } // namespace
@@ -260,6 +364,7 @@ int main() {
     test_graph_generators();
     test_bounds_benchmarks_and_pareto();
     test_svg_rendering();
+    test_experiment_harness();
     std::cout << "test_utilities passed!\n";
     return 0;
 }

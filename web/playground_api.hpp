@@ -160,6 +160,12 @@ inline ContinuousDomainSpec get_continuous_func(const std::string &name) {
     if (name == "ackley") {
         return {"Ackley", -10.0, 10.0, benchmarks::ackley};
     }
+    if (name == "griewank") {
+        return {"Griewank", -30.0, 30.0, benchmarks::griewank};
+    }
+    if (name == "schwefel") {
+        return {"Schwefel", -500.0, 500.0, benchmarks::schwefel};
+    }
     throw std::invalid_argument("Unknown continuous function: " + name);
 }
 
@@ -461,7 +467,8 @@ inline std::string solve_tsp(const std::string &req_str, const ProgressFn &on_pr
         for (int s_idx = 0; s_idx < total_solvers; ++s_idx) {
             const std::string &key = solvers[s_idx];
             std::vector<detail::TourFrame> frames;
-            const int total_steps_est = (key == "sa") ? (epochs * 40) : epochs;
+            const int total_steps_est =
+                (key == "sa") ? (epochs * 40) : ((key == "alns") ? (epochs * 10) : epochs);
             const int frame_stride = std::max(1, total_steps_est / 75);
             const int notify_stride = std::max(1, total_steps_est / 18);
 
@@ -538,6 +545,24 @@ inline std::string solve_tsp(const std::string &req_str, const ProgressFn &on_pr
                 cfg.seed = seed + 4;
                 res = TabuSearch::solve_permutation(
                     n, eval_tour, concepts::LessComparator{}, cfg, observer);
+            } else if (key == "alns") {
+                display_name = "ALNS";
+                ALNSConfig cfg;
+                cfg.max_epochs = epochs * 10;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = seed + 5;
+                res = ALNS::solve_permutation(
+                    n, eval_tour, concepts::LessComparator{}, cfg, observer);
+            } else if (key == "ils") {
+                display_name = "ILS (2-opt/Or-opt)";
+                ILSConfig cfg;
+                cfg.max_epochs = epochs;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = seed + 6;
+                res = IteratedLocalSearch::solve_permutation(
+                    n, eval_tour, concepts::LessComparator{}, cfg, observer);
             } else {
                 throw std::invalid_argument("Unknown TSP solver: " + key);
             }
@@ -554,6 +579,7 @@ inline std::string solve_tsp(const std::string &req_str, const ProgressFn &on_pr
             item["best_score"] = res.best_score;
             item["converged_step"] = res.converged_step;
             item["total_steps"] = res.total_steps;
+            item["eval_count"] = static_cast<int>(res.eval_count);
             item["time_ms"] = ms;
 
             web_json::Value tour_arr = web_json::Value::array();
@@ -714,6 +740,25 @@ inline std::string solve_continuous(const std::string &req_str,
                 cfg.seed = seed + 5;
                 res = SimulatedAnnealing::solve_continuous(
                     dim, bounds, spec.fn, cfg, cooling::exponential(0.9985), observer);
+            } else if (key == "cmaes") {
+                display_name = "CMA-ES";
+                CMAESConfig cfg;
+                cfg.population_size = pop_size;
+                cfg.max_epochs = epochs;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = seed + 6;
+                res = CMAES::solve_continuous(dim, bounds, spec.fn, cfg, observer);
+            } else if (key == "lshade") {
+                display_name = "L-SHADE";
+                LSHADEConfig cfg;
+                cfg.population_size = pop_size;
+                cfg.min_population_size = 4;
+                cfg.max_epochs = epochs;
+                cfg.patience = 0;
+                cfg.record_history = true;
+                cfg.seed = seed + 7;
+                res = LSHADE::solve_continuous(dim, bounds, spec.fn, cfg, observer);
             } else {
                 throw std::invalid_argument("Unknown continuous solver: " + key);
             }
@@ -726,6 +771,7 @@ inline std::string solve_continuous(const std::string &req_str,
             item["best_score"] = res.best_score;
             item["converged_step"] = res.converged_step;
             item["total_steps"] = res.total_steps;
+            item["eval_count"] = static_cast<int>(res.eval_count);
             item["time_ms"] = ms;
 
             web_json::Value sol_arr = web_json::Value::array();
@@ -788,28 +834,66 @@ inline std::string solve_nsga2(const std::string &req_str, const ProgressFn &on_
         const auto req = web_json::parse(req_str);
         const std::string problem = req.get("problem").as_string().empty() ? "zdt3"
                                                                            : req.get("problem").as_string();
-        const int dim = std::max(2, std::min(30, req.get("dim").as_int(10)));
+        const std::string solver = req.get("solver").as_string().empty() ? "nsga2"
+                                                                         : req.get("solver").as_string();
+        const int dim = std::max(problem == "dtlz2" ? 3 : 2, std::min(30, req.get("dim").as_int(10)));
         const int pop_size = std::max(20, std::min(200, req.get("population_size").as_int(80)));
         const int epochs = std::max(10, std::min(500, req.get("epochs").as_int(200)));
         const std::uint32_t seed = req.get("seed").as_u32(42u);
 
         const bool is_zdt1 = (problem == "zdt1");
-        if (!is_zdt1 && problem != "zdt3") {
-            throw std::invalid_argument("Unknown NSGA-II problem: " + problem);
+        const bool is_zdt3 = (problem == "zdt3");
+        const bool is_dtlz2 = (problem == "dtlz2");
+        if (!is_zdt1 && !is_zdt3 && !is_dtlz2) {
+            throw std::invalid_argument("Unknown multi-objective problem: " + problem);
         }
 
-        detail::emit_progress(on_progress, "NSGA-II", 0.1, 0.0);
+        std::string solver_label = "NSGA-II";
+        if (solver == "moead") {
+            solver_label = "MOEA/D";
+        } else if (solver == "nsga3") {
+            solver_label = "NSGA-III";
+        } else if (solver != "nsga2") {
+            throw std::invalid_argument("Unknown multi-objective solver: " + solver);
+        }
 
-        NSGA2Config cfg;
-        cfg.population_size = pop_size;
-        cfg.max_epochs = epochs;
-        cfg.record_history = true;
-        cfg.seed = seed;
+        detail::emit_progress(on_progress, solver_label, 0.1, 0.0);
+
+        auto eval_problem = [&](const std::vector<double> &x) -> std::vector<double> {
+            if (is_zdt1) {
+                return benchmarks::zdt1(x);
+            }
+            if (is_zdt3) {
+                return benchmarks::zdt3(x);
+            }
+            return benchmarks::dtlz2_3d(x);
+        };
 
         const auto t0 = std::chrono::steady_clock::now();
-        const auto res = is_zdt1
-                             ? NSGA2::solve_continuous(dim, 0.0, 1.0, benchmarks::zdt1, cfg)
-                             : NSGA2::solve_continuous(dim, 0.0, 1.0, benchmarks::zdt3, cfg);
+        MultiObjectiveResult<std::vector<double>> res;
+        if (solver == "nsga2") {
+            NSGA2Config cfg;
+            cfg.population_size = pop_size;
+            cfg.max_epochs = epochs;
+            cfg.record_history = true;
+            cfg.seed = seed;
+            res = NSGA2::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
+        } else if (solver == "moead") {
+            MOEADConfig cfg;
+            cfg.population_size = pop_size;
+            cfg.neighbor_size = std::max(4, std::min(20, pop_size / 4));
+            cfg.max_epochs = epochs;
+            cfg.record_history = true;
+            cfg.seed = seed;
+            res = MOEAD::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
+        } else {
+            NSGA3Config cfg;
+            cfg.population_size = pop_size;
+            cfg.max_epochs = epochs;
+            cfg.record_history = true;
+            cfg.seed = seed;
+            res = NSGA3::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
+        }
         const double ms = detail::elapsed_ms(t0);
 
         constexpr double kTenPi = 31.4159265358979323846;
@@ -818,35 +902,50 @@ inline std::string solve_nsga2(const std::string &req_str, const ProgressFn &on_
         for (const auto &sol : res.pareto_front) {
             const double f1 = sol.objectives[0];
             const double f2 = sol.objectives[1];
-            const double true_f2 =
-                is_zdt1 ? (1.0 - std::sqrt(std::max(0.0, f1)))
-                        : (1.0 - std::sqrt(std::max(0.0, f1)) - f1 * std::sin(kTenPi * f1));
-            mean_err += std::abs(f2 - true_f2);
+            if (is_dtlz2) {
+                const double f3 = sol.objectives.size() > 2 ? sol.objectives[2] : 0.0;
+                const double r2 = f1 * f1 + f2 * f2 + f3 * f3;
+                mean_err += std::abs(std::sqrt(std::max(0.0, r2)) - 1.0);
+            } else {
+                const double true_f2 =
+                    is_zdt1 ? (1.0 - std::sqrt(std::max(0.0, f1)))
+                            : (1.0 - std::sqrt(std::max(0.0, f1)) - f1 * std::sin(kTenPi * f1));
+                mean_err += std::abs(f2 - true_f2);
+            }
             web_json::Value pt = web_json::Value::array();
-            pt.push_back(f1);
-            pt.push_back(f2);
+            for (double ov : sol.objectives) {
+                pt.push_back(ov);
+            }
             front_json.push_back(std::move(pt));
         }
         mean_err /= static_cast<double>(std::max<std::size_t>(1, res.pareto_front.size()));
 
-        // Analytical non-dominated reference curve PF*
-        std::vector<pareto::CostVector> ref_raw;
-        for (int k = 0; k <= 280; ++k) {
-            const double f1 = static_cast<double>(k) / 280.0;
-            const double f2 = is_zdt1 ? (1.0 - std::sqrt(f1))
-                                      : (1.0 - std::sqrt(f1) - f1 * std::sin(kTenPi * f1));
-            if (is_zdt1 || f1 <= 0.852) {
-                ref_raw.push_back({f1, f2});
-            }
+        std::vector<pareto::CostVector> ref_filtered;
+        if (is_zdt1) {
+            ref_filtered = benchmarks::zdt1_reference_front(250);
+        } else if (is_zdt3) {
+            ref_filtered = benchmarks::zdt3_reference_front(400);
+        } else {
+            ref_filtered = benchmarks::dtlz2_reference_front(3, 10);
         }
-        const auto ref_filtered = is_zdt1 ? ref_raw : pareto::filter_nondominated(ref_raw);
+
         web_json::Value ref_json = web_json::Value::array();
         for (const auto &v : ref_filtered) {
             web_json::Value pt = web_json::Value::array();
-            pt.push_back(v[0]);
-            pt.push_back(v[1]);
+            for (double ov : v) {
+                pt.push_back(ov);
+            }
             ref_json.push_back(std::move(pt));
         }
+
+        const auto front_objs = metrics::extract_objectives(res.pareto_front);
+        const std::vector<double> hv_ref = is_dtlz2 ? std::vector<double>{1.1, 1.1, 1.1}
+                                                    : std::vector<double>{1.1, 1.1};
+        const double hv =
+            front_objs.empty() ? 0.0 : metrics::hypervolume(front_objs, hv_ref, 20000, seed);
+        const double igd_plus =
+            front_objs.empty() ? 0.0 : metrics::igd_plus(front_objs, ref_filtered);
+        const double spacing = metrics::spacing(front_objs);
 
         // Epoch frames for evolutionary Pareto front playback
         web_json::Value frames_json = web_json::Value::array();
@@ -869,14 +968,18 @@ inline std::string solve_nsga2(const std::string &req_str, const ProgressFn &on_
             frames_json.push_back(std::move(fj));
         }
 
-        detail::emit_progress(on_progress, "NSGA-II Done", 1.0, mean_err);
+        detail::emit_progress(on_progress, solver_label + " Done", 1.0, igd_plus);
 
         web_json::Value out = web_json::Value::object();
         out["ok"] = true;
+        out["solver"] = solver_label;
         out["problem"] = problem;
         out["dim"] = dim;
         out["front_size"] = static_cast<int>(res.pareto_front.size());
         out["mean_error"] = mean_err;
+        out["hv"] = hv;
+        out["igd_plus"] = igd_plus;
+        out["spacing"] = spacing;
         out["time_ms"] = ms;
         out["front"] = std::move(front_json);
         out["reference"] = std::move(ref_json);
@@ -1091,7 +1194,10 @@ inline std::string export_svg(const std::string &req_str) {
                                                               : req.get("title").as_string();
             opts.x_label = "f1";
             opts.y_label = "f2";
-            svg_out = svg::render_pareto_front(pts, ref, opts, "NSGA-II", "Analytical PF*");
+            const std::string solver_label = req.get("solver_label").as_string().empty()
+                                                 ? "NSGA-II"
+                                                 : req.get("solver_label").as_string();
+            svg_out = svg::render_pareto_front(pts, ref, opts, solver_label, "Analytical PF*");
         } else if (kind == "min_ball") {
             std::vector<svg::SvgPoint2D> pts;
             for (const auto &p : req.get("points").arr_val) {

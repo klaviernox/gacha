@@ -214,6 +214,8 @@
               <label class="check-line"><input type="checkbox" value="ga" checked /><span>Perm-GA (OX1 + 2-opt)</span></label>
               <label class="check-line"><input type="checkbox" value="sa" checked /><span>SimulatedAnnealing (2-opt)</span></label>
               <label class="check-line"><input type="checkbox" value="tabu" checked /><span>TabuSearch</span></label>
+              <label class="check-line"><input type="checkbox" value="alns" checked /><span>ALNS (Adaptive Destroy/Repair)</span></label>
+              <label class="check-line"><input type="checkbox" value="ils" checked /><span>ILS (Double-Bridge + Or-opt)</span></label>
             </div>
           </div>
 
@@ -295,7 +297,7 @@
             <h2>Continuous Lab</h2>
             <div class="segmented" id="contSubMode">
               <button class="seg-btn active" data-mode="landscape">2D Func</button>
-              <button class="seg-btn" data-mode="nsga2">NSGA-II</button>
+              <button class="seg-btn" data-mode="nsga2">Multi-Obj</button>
               <button class="seg-btn" data-mode="minball">Min-Ball</button>
             </div>
           </div>
@@ -309,6 +311,8 @@
                   <option value="rastrigin" selected>Rastrigin (multimodal)</option>
                   <option value="rosenbrock">Rosenbrock (valley)</option>
                   <option value="ackley">Ackley</option>
+                  <option value="griewank">Griewank (ripples)</option>
+                  <option value="schwefel">Schwefel (deceptive)</option>
                   <option value="sphere">Sphere (convex)</option>
                 </select>
               </div>
@@ -328,6 +332,8 @@
                 <label class="check-line"><input type="checkbox" value="woa" checked /><span>WhaleOptimization (WOA)</span></label>
                 <label class="check-line"><input type="checkbox" value="de_rand1" checked /><span>DE/rand/1/bin</span></label>
                 <label class="check-line"><input type="checkbox" value="de_best1" checked /><span>DE/best/1/bin</span></label>
+                <label class="check-line"><input type="checkbox" value="cmaes" checked /><span>CMA-ES</span></label>
+                <label class="check-line"><input type="checkbox" value="lshade" checked /><span>L-SHADE</span></label>
                 <label class="check-line"><input type="checkbox" value="ga" checked /><span>GA (SBX + Poly)</span></label>
                 <label class="check-line"><input type="checkbox" value="sa" checked /><span>SimulatedAnnealing</span></label>
               </div>
@@ -349,14 +355,23 @@
             </div>
           </div>
 
-          <!-- Sub-panel: NSGA-II -->
+          <!-- Sub-panel: Multi-Objective -->
           <div id="ctrl-nsga2" hidden>
             <div class="control-row">
+              <div class="field">
+                <label for="nsgaSolver">MOEA Solver</label>
+                <select id="nsgaSolver">
+                  <option value="nsga2" selected>NSGA-II (Crowding)</option>
+                  <option value="moead">MOEA/D (Tchebycheff)</option>
+                  <option value="nsga3">NSGA-III (Ref-Dirs)</option>
+                </select>
+              </div>
               <div class="field">
                 <label for="nsgaProblem">Benchmark</label>
                 <select id="nsgaProblem">
                   <option value="zdt3" selected>ZDT3 (Disconnected)</option>
                   <option value="zdt1">ZDT1 (Convex)</option>
+                  <option value="dtlz2">DTLZ2 (3D f1-f2 Proj)</option>
                 </select>
               </div>
               <div class="field">

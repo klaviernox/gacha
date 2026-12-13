@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const PALETTE = ["#2563eb", "#dc2626", "#059669", "#d97706", "#7c3aed", "#0891b2", "#db2777"];
+  const PALETTE = ["#2563eb", "#dc2626", "#059669", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#4f46e5", "#0f766e"];
 
   // ==================== Worker Bridge ====================
   const worker = new Worker("worker.js");
@@ -1008,12 +1008,20 @@
       const t2 = -Math.exp(0.5 * (Math.cos(Math.PI * 2 * x) + Math.cos(Math.PI * 2 * y)));
       return t1 + t2 + 20 + Math.E;
     }
+    if (name === "griewank") {
+      return (x * x + y * y) / 4000.0 - Math.cos(x) * Math.cos(y / Math.SQRT2) + 1.0;
+    }
+    if (name === "schwefel") {
+      return 418.9828872724338 * 2 - (x * Math.sin(Math.sqrt(Math.abs(x))) + y * Math.sin(Math.sqrt(Math.abs(y))));
+    }
     return 0;
   }
 
   function domainForFunc(name) {
     if (name === "rosenbrock") return [-2.5, 2.5];
     if (name === "ackley") return [-10.0, 10.0];
+    if (name === "griewank") return [-30.0, 30.0];
+    if (name === "schwefel") return [-500.0, 500.0];
     return [-5.12, 5.12];
   }
 
@@ -1164,7 +1172,7 @@
         ctx.fillStyle = "#64748b";
         ctx.font = "13px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Click 'Run Experiment' to evolve NSGA-II front", W / 2, H / 2);
+        ctx.fillText("Click 'Run Experiment' to evolve Pareto front", W / 2, H / 2);
         drawConvergenceChart($("contConvCanvas"), [], {});
         return;
       }
@@ -1277,7 +1285,7 @@
       $("contCanvasTitle").textContent = "2D Contour & Swarm Replay";
       $("contChartTitle").textContent = "Convergence Curve";
     } else if (mode === "nsga2") {
-      $("contCanvasTitle").textContent = "NSGA-II Pareto Front Evolution";
+      $("contCanvasTitle").textContent = "Pareto Front Evolution";
       $("contChartTitle").textContent = "Pareto Archive Growth";
     } else {
       $("contCanvasTitle").textContent = "Minimum Enclosing Ball (Click Canvas)";
@@ -1443,6 +1451,7 @@
         .catch((err) => showError(err.message));
     } else if (contState.mode === "nsga2") {
       runWorkerTask("solveNsga2", {
+        solver: $("nsgaSolver").value,
         problem: $("nsgaProblem").value,
         dim: parseInt($("nsgaDim").value, 10) || 10,
         population_size: parseInt($("nsgaPop").value, 10) || 80,
@@ -1458,13 +1467,15 @@
           contState.frameIdx = Math.max(0, frames.length - 1);
           $("contPlaybackSlider").value = String(contState.frameIdx);
           $("btnExportContSvg").disabled = false;
+          const solverName = res.solver || "NSGA-II";
           $("contMetrics").innerHTML =
-            `<strong>NSGA-II (${res.problem.toUpperCase()}, ${res.dim}D)</strong> · ` +
-            `Front: <strong>${res.front_size}</strong> · Mean |f2 - PF*|: <strong>${formatNum(res.mean_error)}</strong>`;
+            `<strong>${solverName} (${res.problem.toUpperCase()}, ${res.dim}D)</strong> · ` +
+            `|PF|: <strong>${res.front_size}</strong> · HV: <strong>${formatNum(res.hv)}</strong> · ` +
+            `IGD+: <strong>${formatNum(res.igd_plus)}</strong> · Spacing: <strong>${formatNum(res.spacing)}</strong>`;
           populateContTable([{
-            name: `NSGA-II (${res.problem.toUpperCase()})`,
+            name: `${solverName} (${res.problem.toUpperCase()})`,
             color: PALETTE[0],
-            metric: `err=${formatNum(res.mean_error)}`,
+            metric: `HV=${formatNum(res.hv)} | IGD+=${formatNum(res.igd_plus)}`,
             steps: `${res.front_size} pts`,
             timeMs: res.time_ms,
           }]);
@@ -1539,9 +1550,11 @@
       });
     } else if (contState.mode === "nsga2" && contState.nsgaResult) {
       const res = contState.nsgaResult;
-      downloadSvg(`gacha_nsga2_${res.problem}.svg`, {
+      const solverName = res.solver || "NSGA-II";
+      downloadSvg(`gacha_${solverName.toLowerCase().replace(/[^a-z0-9]+/g, "")}_${res.problem}.svg`, {
         kind: "pareto",
-        title: `NSGA-II on ${res.dim}D ${res.problem.toUpperCase()} Pareto Front`,
+        title: `${solverName} on ${res.dim}D ${res.problem.toUpperCase()} Pareto Front`,
+        solver_label: solverName,
         points: res.front,
         reference: res.reference,
       });

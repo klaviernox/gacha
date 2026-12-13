@@ -1,10 +1,13 @@
+#include "gacha/algorithms/evolutionary/moead.hpp"
 #include "gacha/algorithms/evolutionary/nsga2.hpp"
+#include "gacha/algorithms/evolutionary/nsga3.hpp"
 #include "gacha/benchmarks/functions.hpp"
 #include "gacha/benchmarks/graph_generator.hpp"
+#include "gacha/metrics/multi_objective.hpp"
 #include "gacha/utilities/svg.hpp"
 
 #include <algorithm>
-#include <chrono>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -15,7 +18,7 @@
 
 int main(int argc, char **argv) {
     int dim = 10;
-    int max_epochs = 250;
+    int max_epochs = 220;
     std::uint32_t seed = 42;
     std::string csv_path;
     std::string svg_path;
@@ -38,111 +41,108 @@ int main(int argc, char **argv) {
         }
     }
 
-    auto ms = [](auto a, auto b) {
-        return std::chrono::duration<double, std::milli>(b - a).count();
+    const auto zdt1_ref = gacha::benchmarks::zdt1_reference_front(250);
+    const auto zdt3_ref = gacha::benchmarks::zdt3_reference_front(400);
+    const auto dtlz2_ref = gacha::benchmarks::dtlz2_reference_front(3, 12);
+
+    std::cout << "=== Part 1: Multi-Objective Solvers (NSGA-II vs MOEA/D vs NSGA-III) ===\n";
+    std::cout << std::left << std::setw(10) << "Problem" << std::setw(12) << "Solver"
+              << std::setw(8) << "|PF|" << std::setw(11) << "HV" << std::setw(11) << "IGD+"
+              << std::setw(11) << "GD" << std::setw(11) << "Spacing" << "Time(ms)\n";
+    std::cout << std::string(84, '-') << "\n";
+
+    auto report_row = [&](const std::string &prob,
+                          const std::string &solver,
+                          const auto &res,
+                          const std::vector<gacha::pareto::CostVector> &ref,
+                          std::span<const double> hv_ref) {
+        const auto obj = gacha::metrics::extract_objectives(res.pareto_front);
+        const double hv = obj.empty() ? 0.0 : gacha::metrics::hypervolume(obj, hv_ref, 25000, seed);
+        const double igdp = obj.empty() ? 0.0 : gacha::metrics::igd_plus(obj, ref);
+        const double gd = obj.empty() ? 0.0 : gacha::metrics::gd(obj, ref);
+        const double sp = gacha::metrics::spacing(obj);
+        std::cout << std::left << std::setw(10) << prob << std::setw(12) << solver
+                  << std::setw(8) << res.pareto_front.size()
+                  << std::fixed << std::setprecision(4) << std::setw(11) << hv
+                  << std::scientific << std::setprecision(2) << std::setw(11) << igdp
+                  << std::setw(11) << gd << std::setw(11) << sp
+                  << std::fixed << std::setprecision(2) << res.elapsed_ms << "\n";
     };
 
-    // --- Part 1: Continuous Bi-Objective ZDT1 & ZDT3 ---
-    gacha::NSGA2Config cfg;
-    cfg.population_size = 80;
-    cfg.max_epochs = max_epochs;
-    cfg.seed = seed;
+    gacha::NSGA2Config n2_cfg;
+    n2_cfg.population_size = 91;
+    n2_cfg.max_epochs = max_epochs;
+    n2_cfg.seed = seed;
 
-    const auto t0 = std::chrono::steady_clock::now();
-    const auto zdt1_res =
-        gacha::NSGA2::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt1, cfg);
-    const auto t1 = std::chrono::steady_clock::now();
+    gacha::MOEADConfig md_cfg;
+    md_cfg.population_size = 91;
+    md_cfg.max_epochs = max_epochs;
+    md_cfg.neighbor_size = 18;
+    md_cfg.seed = seed;
 
-    double zdt1_err = 0.0;
-    for (const auto &sol : zdt1_res.pareto_front) {
-        const double f1 = sol.objectives[0];
-        const double f2 = sol.objectives[1];
-        zdt1_err += std::abs(f2 - (1.0 - std::sqrt(std::max(0.0, f1))));
-    }
-    zdt1_err /= static_cast<double>(std::max<std::size_t>(1, zdt1_res.pareto_front.size()));
+    gacha::NSGA3Config n3_cfg;
+    n3_cfg.population_size = 91;
+    n3_cfg.max_epochs = max_epochs;
+    n3_cfg.seed = seed;
 
-    const auto t2 = std::chrono::steady_clock::now();
-    const auto zdt3_res =
-        gacha::NSGA2::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt3, cfg);
-    const auto t3 = std::chrono::steady_clock::now();
+    const auto zdt1_n2 = gacha::NSGA2::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt1, n2_cfg);
+    const auto zdt1_md = gacha::MOEAD::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt1, md_cfg);
+    const auto zdt1_n3 = gacha::NSGA3::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt1, n3_cfg);
+    const std::array<double, 2> zdt_hv_ref{1.1, 1.1};
+    report_row("ZDT1", "NSGA-II", zdt1_n2, zdt1_ref, zdt_hv_ref);
+    report_row("ZDT1", "MOEA/D", zdt1_md, zdt1_ref, zdt_hv_ref);
+    report_row("ZDT1", "NSGA-III", zdt1_n3, zdt1_ref, zdt_hv_ref);
 
-    constexpr double kTenPi = 31.4159265358979323846;
-    double zdt3_err = 0.0;
-    for (const auto &sol : zdt3_res.pareto_front) {
-        const double f1 = sol.objectives[0];
-        const double f2 = sol.objectives[1];
-        const double true_f2 = 1.0 - std::sqrt(std::max(0.0, f1)) - f1 * std::sin(kTenPi * f1);
-        zdt3_err += std::abs(f2 - true_f2);
-    }
-    zdt3_err /= static_cast<double>(std::max<std::size_t>(1, zdt3_res.pareto_front.size()));
+    const auto zdt3_n2 = gacha::NSGA2::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt3, n2_cfg);
+    const auto zdt3_md = gacha::MOEAD::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt3, md_cfg);
+    const auto zdt3_n3 = gacha::NSGA3::solve_continuous(dim, 0.0, 1.0, gacha::benchmarks::zdt3, n3_cfg);
+    report_row("ZDT3", "NSGA-II", zdt3_n2, zdt3_ref, zdt_hv_ref);
+    report_row("ZDT3", "MOEA/D", zdt3_md, zdt3_ref, zdt_hv_ref);
+    report_row("ZDT3", "NSGA-III", zdt3_n3, zdt3_ref, zdt_hv_ref);
 
-    std::cout << "=== Part 1: NSGA-II Continuous Multi-Objective Benchmarks (dim=" << dim << ") ===\n";
-    std::cout << std::left << std::setw(10) << "Problem" << std::setw(12) << "FrontSize"
-              << std::setw(22) << "f1 Range" << std::setw(16) << "Mean|f2-PF*|"
-              << "Time(ms)\n";
-    std::cout << std::string(70, '-') << "\n";
-
-    auto print_row = [&](const std::string &name, const auto &res, double err, double elapsed_ms) {
-        const double f1_min = res.pareto_front.front().objectives[0];
-        const double f1_max = res.pareto_front.back().objectives[0];
-        std::cout << std::left << std::setw(10) << name << std::setw(12)
-                  << res.pareto_front.size() << "[" << std::fixed << std::setprecision(3) << f1_min
-                  << ", " << f1_max << "]      " << std::scientific << std::setprecision(2)
-                  << std::setw(16) << err << std::fixed << std::setprecision(2) << elapsed_ms
-                  << "\n";
-    };
-    print_row("ZDT1", zdt1_res, zdt1_err, ms(t0, t1));
-    print_row("ZDT3", zdt3_res, zdt3_err, ms(t2, t3));
+    gacha::MOEADConfig md3_cfg = md_cfg;
+    md3_cfg.method = gacha::DecompositionMethod::PBI;
+    const auto dtlz2_n2 = gacha::NSGA2::solve_continuous(7, 0.0, 1.0, gacha::benchmarks::dtlz2_3d, n2_cfg);
+    const auto dtlz2_md = gacha::MOEAD::solve_continuous(7, 0.0, 1.0, gacha::benchmarks::dtlz2_3d, md3_cfg);
+    const auto dtlz2_n3 = gacha::NSGA3::solve_continuous(7, 0.0, 1.0, gacha::benchmarks::dtlz2_3d, n3_cfg);
+    const std::array<double, 3> dtlz_hv_ref{1.2, 1.2, 1.2};
+    report_row("DTLZ2(3D)", "NSGA-II", dtlz2_n2, dtlz2_ref, dtlz_hv_ref);
+    report_row("DTLZ2(3D)", "MOEA/D-PBI", dtlz2_md, dtlz2_ref, dtlz_hv_ref);
+    report_row("DTLZ2(3D)", "NSGA-III", dtlz2_n3, dtlz2_ref, dtlz_hv_ref);
 
     if (!csv_path.empty()) {
         std::ofstream csv(csv_path);
-        csv << "problem,f1,f2\n";
-        for (const auto &sol : zdt1_res.pareto_front) {
-            csv << "ZDT1," << sol.objectives[0] << "," << sol.objectives[1] << "\n";
+        csv << "problem,solver,f1,f2\n";
+        for (const auto &sol : zdt1_n2.pareto_front) {
+            csv << "ZDT1,NSGA2," << sol.objectives[0] << "," << sol.objectives[1] << "\n";
         }
-        for (const auto &sol : zdt3_res.pareto_front) {
-            csv << "ZDT3," << sol.objectives[0] << "," << sol.objectives[1] << "\n";
+        for (const auto &sol : zdt3_n2.pareto_front) {
+            csv << "ZDT3,NSGA2," << sol.objectives[0] << "," << sol.objectives[1] << "\n";
         }
         std::cout << "Saved Pareto front samples to " << csv_path << "\n";
     }
 
     if (!svg_path.empty()) {
         std::vector<gacha::svg::SvgPoint2D> pts;
-        std::vector<gacha::svg::SvgPoint2D> ref;
+        std::vector<gacha::svg::SvgPoint2D> ref_pts;
         const bool is_zdt1 = (svg_problem == "zdt1");
-        const auto &src = is_zdt1 ? zdt1_res.pareto_front : zdt3_res.pareto_front;
+        const auto &src = is_zdt1 ? zdt1_n2.pareto_front : zdt3_n2.pareto_front;
+        const auto &ref_src = is_zdt1 ? zdt1_ref : zdt3_ref;
         for (const auto &sol : src) {
             pts.push_back({sol.objectives[0], sol.objectives[1]});
         }
-        for (int k = 0; k <= 300; ++k) {
-            const double f1 = static_cast<double>(k) / 300.0;
-            const double f2 = is_zdt1 ? (1.0 - std::sqrt(f1))
-                                      : (1.0 - std::sqrt(f1) - f1 * std::sin(kTenPi * f1));
-            if (is_zdt1 || f1 <= 0.852) {
-                ref.push_back({f1, f2});
-            }
-        }
-        // Keep only non-dominated reference samples for ZDT3
-        if (!is_zdt1) {
-            std::vector<gacha::pareto::CostVector> raw;
-            for (const auto &p : ref) {
-                raw.push_back({p.x, p.y});
-            }
-            const auto nd = gacha::pareto::filter_nondominated(raw);
-            ref.clear();
-            for (const auto &v : nd) {
-                ref.push_back({v[0], v[1]});
-            }
+        for (const auto &r : ref_src) {
+            ref_pts.push_back({r[0], r[1]});
         }
         gacha::svg::SvgPlotOptions opts;
-        opts.title = std::string("NSGA-II on 10D ") + (is_zdt1 ? "ZDT1" : "ZDT3") +
-                     " Pareto Front";
+        opts.title = std::string("NSGA-II on ") + std::to_string(dim) + "D " +
+                     (is_zdt1 ? "ZDT1" : "ZDT3") + " Pareto Front";
         opts.x_label = "f1";
         opts.y_label = "f2";
         if (gacha::svg::save_svg(
                 svg_path,
                 gacha::svg::render_pareto_front(
-                    pts, ref, opts, "NSGA-II (pop=80)", "Analytical PF*"))) {
+                    pts, ref_pts, opts, "NSGA-II", "Analytical PF*"))) {
             std::cout << "Saved Pareto front SVG to " << svg_path << "\n";
         }
     }
@@ -160,7 +160,6 @@ int main(int argc, char **argv) {
     tsp_cfg.mutation_rate = 0.25;
     tsp_cfg.seed = seed;
 
-    const auto t4 = std::chrono::steady_clock::now();
     const auto tsp_res = gacha::NSGA2::solve_permutation(
         n_cities,
         [&](const std::vector<int> &tour) -> gacha::pareto::CostVector {
@@ -175,21 +174,10 @@ int main(int argc, char **argv) {
             return {total_d, total_r};
         },
         tsp_cfg);
-    const auto t5 = std::chrono::steady_clock::now();
-
-    std::vector<gacha::pareto::CostVector> raw_pts;
-    for (const auto &sol : tsp_res.pareto_front) {
-        raw_pts.push_back(sol.objectives);
-    }
-    const auto unique_pts = gacha::pareto::filter_nondominated(raw_pts);
 
     std::cout << "\n=== Part 2: NSGA-II Bi-Objective TSP (" << n_cities << " Cities) ===\n";
-    std::cout << "Solved in " << std::fixed << std::setprecision(2) << ms(t4, t5)
-              << " ms | Distinct Pareto trade-offs: " << unique_pts.size() << "\n";
-    for (std::size_t i = 0; i < unique_pts.size(); ++i) {
-        std::cout << "  #" << (i + 1) << ": distance=" << static_cast<int>(unique_pts[i][0])
-                  << ", risk=" << static_cast<int>(unique_pts[i][1]) << "\n";
-    }
+    std::cout << "Solved in " << std::fixed << std::setprecision(2) << tsp_res.elapsed_ms
+              << " ms | Distinct Pareto trade-offs: " << tsp_res.pareto_front.size() << "\n";
 
     return 0;
 }

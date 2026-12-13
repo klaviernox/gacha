@@ -1,6 +1,8 @@
 #include "gacha/algorithms/evolutionary/ga.hpp"
 #include "gacha/algorithms/hybrids/trace_hlns.hpp"
 #include "gacha/algorithms/swarm/aco.hpp"
+#include "gacha/algorithms/trajectory/alns.hpp"
+#include "gacha/algorithms/trajectory/ils.hpp"
 #include "gacha/algorithms/trajectory/sa.hpp"
 #include "gacha/benchmarks/graph_generator.hpp"
 #include "gacha/utilities/svg.hpp"
@@ -114,18 +116,22 @@ int main(int argc, char **argv) {
     gacha::svg::SvgXYSeries aco_pts{"ACO", {}, "", true};
     gacha::svg::SvgXYSeries ga_pts{"Perm-GA", {}, "", true};
     gacha::svg::SvgXYSeries hlns_pts{"Trace-HLNS", {}, "", true};
+    gacha::svg::SvgXYSeries alns_pts{"ALNS", {}, "", true};
+    gacha::svg::SvgXYSeries ils_pts{"ILS (2-opt/Or-opt)", {}, "", true};
     gacha::svg::SvgXYSeries sa_time{"SA", {}, "#059669", true};
     gacha::svg::SvgXYSeries aco_time{"ACO", {}, "#d97706", true};
     gacha::svg::SvgXYSeries ga_time{"Perm-GA", {}, "#7c3aed", true};
     gacha::svg::SvgXYSeries hlns_time{"Trace-HLNS", {}, "#0891b2", true};
+    gacha::svg::SvgXYSeries alns_time{"ALNS", {}, "#dc2626", true};
+    gacha::svg::SvgXYSeries ils_time{"ILS (2-opt/Or-opt)", {}, "#db2777", true};
 
     std::mt19937 rng(seed);
 
-    std::cout << std::left << std::setw(5) << "N" << std::setw(9) << "DP(Opt)" << std::setw(9)
-              << "Greedy" << std::setw(9) << "SA" << std::setw(9) << "ACO" << std::setw(9)
-              << "PermGA" << std::setw(9) << "HLNS" << std::setw(8) << "SA(ms)" << std::setw(8)
-              << "ACO(ms)" << std::setw(8) << "GA(ms)" << std::setw(9) << "HLNS(ms)" << "\n";
-    std::cout << std::string(92, '-') << "\n";
+    std::cout << std::left << std::setw(5) << "N" << std::setw(8) << "DP(Opt)" << std::setw(8)
+              << "Greedy" << std::setw(8) << "SA" << std::setw(8) << "ACO" << std::setw(8)
+              << "GA" << std::setw(8) << "HLNS" << std::setw(8) << "ALNS" << std::setw(8)
+              << "ILS" << std::setw(8) << "ILS(ms)" << "\n";
+    std::cout << std::string(78, '-') << "\n";
 
     for (int n = min_n; n <= max_n; ++n) {
         auto dist = gacha::graph::weighted_complete_graph(n, n, 1000 + n - 1, rng);
@@ -178,11 +184,24 @@ int main(int argc, char **argv) {
         auto t8 = std::chrono::steady_clock::now();
         const auto hlns_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t8 - t7).count();
 
-        std::cout << std::left << std::setw(5) << n << std::setw(9) << dp_opt << std::setw(9)
-                  << greedy_ans << std::setw(9) << sa_res.best_score << std::setw(9)
-                  << aco_res.best_score << std::setw(9) << ga_res.best_score << std::setw(9)
-                  << hlns_res.best_score << std::setw(8) << sa_ms << std::setw(8) << aco_ms
-                  << std::setw(8) << ga_ms << std::setw(9) << hlns_ms << "\n";
+        gacha::ALNSConfig alns_cfg;
+        alns_cfg.max_epochs = 400;
+        alns_cfg.patience = 80;
+        alns_cfg.seed = rng();
+        auto alns_res = gacha::ALNS::solve_permutation(n, eval_tour, alns_cfg);
+
+        gacha::ILSConfig ils_cfg;
+        ils_cfg.max_epochs = 30;
+        ils_cfg.patience = 10;
+        ils_cfg.seed = rng();
+        auto ils_res = gacha::IteratedLocalSearch::solve_permutation(n, eval_tour, ils_cfg);
+
+        std::cout << std::left << std::setw(5) << n << std::setw(8) << dp_opt << std::setw(8)
+                  << greedy_ans << std::setw(8) << sa_res.best_score << std::setw(8)
+                  << aco_res.best_score << std::setw(8) << ga_res.best_score << std::setw(8)
+                  << hlns_res.best_score << std::setw(8) << alns_res.best_score << std::setw(8)
+                  << ils_res.best_score << std::setw(8) << std::fixed << std::setprecision(2)
+                  << ils_res.elapsed_ms << "\n";
 
         if (csv.is_open()) {
             csv << n << "," << dp_opt << "," << greedy_ans << "," << sa_res.best_score << ","
@@ -199,19 +218,32 @@ int main(int argc, char **argv) {
             aco_pts.points.push_back({x, static_cast<double>(aco_res.best_score)});
             ga_pts.points.push_back({x, static_cast<double>(ga_res.best_score)});
             hlns_pts.points.push_back({x, static_cast<double>(hlns_res.best_score)});
+            alns_pts.points.push_back({x, static_cast<double>(alns_res.best_score)});
+            ils_pts.points.push_back({x, static_cast<double>(ils_res.best_score)});
             sa_time.points.push_back({x, static_cast<double>(sa_ms)});
             aco_time.points.push_back({x, static_cast<double>(aco_ms)});
             ga_time.points.push_back({x, static_cast<double>(ga_ms)});
             hlns_time.points.push_back({x, static_cast<double>(hlns_ms)});
+            alns_time.points.push_back({x, alns_res.elapsed_ms});
+            ils_time.points.push_back({x, ils_res.elapsed_ms});
         }
     }
 
     if (!svg_path.empty()) {
-        gacha::svg::SvgXYPanel left{"Tour Length vs Cities", "Cities (N)", "Tour Length",
-                                       {dp_pts, greedy_pts, sa_pts, aco_pts, ga_pts, hlns_pts},
-                                       false, true};
-        gacha::svg::SvgXYPanel right{"Runtime Scaling", "Cities (N)", "Runtime (ms)",
-                                        {sa_time, aco_time, ga_time, hlns_time}, false, true};
+        gacha::svg::SvgXYPanel left{
+            "Tour Length vs Cities",
+            "Cities (N)",
+            "Tour Length",
+            {dp_pts, greedy_pts, sa_pts, aco_pts, ga_pts, hlns_pts, alns_pts, ils_pts},
+            false,
+            true};
+        gacha::svg::SvgXYPanel right{
+            "Runtime Scaling",
+            "Cities (N)",
+            "Runtime (ms)",
+            {sa_time, aco_time, ga_time, hlns_time, alns_time, ils_time},
+            false,
+            true};
         if (gacha::svg::save_svg(
                 svg_path, gacha::svg::render_dual_xy_chart(left, right, "TSP Solver Scaling"))) {
             std::cout << "Saved TSP scaling SVG to " << svg_path << "\n";

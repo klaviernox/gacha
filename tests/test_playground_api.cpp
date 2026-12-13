@@ -69,7 +69,7 @@ void test_grid_api_and_svg() {
 void test_tsp_api_and_replay() {
     const std::string req = R"({
         "cities": [[10,10],[80,15],[85,80],[20,75],[50,45],[35,20]],
-        "solvers": ["aco", "hlns", "ga", "sa", "tabu"],
+        "solvers": ["aco", "hlns", "ga", "sa", "tabu", "alns", "ils"],
         "population_size": 16,
         "epochs": 25,
         "seed": 42
@@ -80,10 +80,11 @@ void test_tsp_api_and_replay() {
     });
     const auto res = gacha::web_json::parse(raw);
     GACHA_CHECK(res.get("ok").as_bool());
-    GACHA_CHECK(res.get("solvers").arr_val.size() == 5);
+    GACHA_CHECK(res.get("solvers").arr_val.size() == 7);
     GACHA_CHECK(progress_calls > 0);
     for (const auto &s : res.get("solvers").arr_val) {
         GACHA_CHECK(s.get("best_score").as_double() > 0.0);
+        GACHA_CHECK(s.get("eval_count").as_int() > 0);
         GACHA_CHECK(s.get("best_tour").arr_val.size() == 6);
         GACHA_CHECK(!s.get("history").arr_val.empty());
         GACHA_CHECK(!s.get("frames").arr_val.empty());
@@ -97,19 +98,21 @@ void test_tsp_api_and_replay() {
 
 void test_continuous_nsga2_minball_apis() {
     const auto cont = gacha::web_json::parse(gacha::web::solve_continuous(R"({
-        "func": "rastrigin",
+        "func": "griewank",
         "dim": 2,
         "boundary": "clamp",
-        "solvers": ["pso", "woa", "de_rand1", "de_best1", "ga", "sa"],
+        "solvers": ["pso", "woa", "de_rand1", "de_best1", "cmaes", "lshade", "ga", "sa"],
         "population_size": 16,
         "epochs": 30,
         "seed": 42
     })"));
     GACHA_CHECK(cont.get("ok").as_bool());
-    GACHA_CHECK(cont.get("solvers").arr_val.size() == 6);
+    GACHA_CHECK(cont.get("solvers").arr_val.size() == 8);
+    GACHA_CHECK(cont.get("solvers").arr_val[4].get("eval_count").as_int() > 0);
     GACHA_CHECK(!cont.get("solvers").arr_val[0].get("frames").arr_val.empty());
 
     const auto nsga = gacha::web_json::parse(gacha::web::solve_nsga2(R"({
+        "solver": "nsga2",
         "problem": "zdt3",
         "dim": 6,
         "population_size": 30,
@@ -118,8 +121,32 @@ void test_continuous_nsga2_minball_apis() {
     })"));
     GACHA_CHECK(nsga.get("ok").as_bool());
     GACHA_CHECK(nsga.get("front_size").as_int() > 0);
+    GACHA_CHECK(nsga.get("hv").as_double() > 0.0);
     GACHA_CHECK(!nsga.get("reference").arr_val.empty());
     GACHA_CHECK(!nsga.get("frames").arr_val.empty());
+
+    const auto moead_dtlz = gacha::web_json::parse(gacha::web::solve_nsga2(R"({
+        "solver": "moead",
+        "problem": "dtlz2",
+        "dim": 5,
+        "population_size": 28,
+        "epochs": 20,
+        "seed": 7
+    })"));
+    GACHA_CHECK(moead_dtlz.get("ok").as_bool());
+    GACHA_CHECK(moead_dtlz.get("front_size").as_int() > 0);
+    GACHA_CHECK(moead_dtlz.get("hv").as_double() > 0.0);
+
+    const auto nsga3_zdt1 = gacha::web_json::parse(gacha::web::solve_nsga2(R"({
+        "solver": "nsga3",
+        "problem": "zdt1",
+        "dim": 6,
+        "population_size": 30,
+        "epochs": 25,
+        "seed": 11
+    })"));
+    GACHA_CHECK(nsga3_zdt1.get("ok").as_bool());
+    GACHA_CHECK(nsga3_zdt1.get("front_size").as_int() > 0);
 
     const auto mb = gacha::web_json::parse(gacha::web::solve_min_ball(R"({
         "points": [[20,20],[80,20],[50,80]],

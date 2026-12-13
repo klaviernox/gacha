@@ -40,6 +40,7 @@ if(GACHA_BUILD_EXAMPLES)
         grid_routing_benchmark
         continuous_benchmark
         mo_benchmark
+        engineering_benchmark
     )
         add_executable(${example_name} "examples/${example_name}.cpp")
         target_link_libraries(${example_name} PRIVATE gacha::gacha)

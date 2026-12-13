@@ -56,6 +56,7 @@
 #include "benchmarks/engineering.hpp"
 #include "benchmarks/functions.hpp"
 #include "benchmarks/graph_generator.hpp"
+#include "metrics/experiment.hpp"
 #include "metrics/multi_objective.hpp"
 #include "metrics/single_objective.hpp"
 
