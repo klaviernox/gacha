@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="430" viewBox="0 0 780 430" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <rect x="1" y="1" width="778" height="428" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="390.0" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">10D rastrigin Final Score Distribution (5 Seeds)</text>
+  <rect x="78.00" y="50.00" width="678.00" height="322.00" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <line x1="78.00" y1="372.00" x2="756.00" y2="372.00" stroke="#e2e8f0" stroke-dasharray="4,4" stroke-width="1"/>
+  <text x="70.00" y="376.00" text-anchor="end" font-size="11" fill="#475569">7.3e-06</text>
+  <line x1="78.00" y1="307.60" x2="756.00" y2="307.60" stroke="#e2e8f0" stroke-dasharray="4,4" stroke-width="1"/>
+  <text x="70.00" y="311.60" text-anchor="end" font-size="11" fill="#475569">2.1e-04</text>
+  <line x1="78.00" y1="243.20" x2="756.00" y2="243.20" stroke="#e2e8f0" stroke-dasharray="4,4" stroke-width="1"/>
+  <text x="70.00" y="247.20" text-anchor="end" font-size="11" fill="#475569">6.2e-03</text>
+  <line x1="78.00" y1="178.80" x2="756.00" y2="178.80" stroke="#e2e8f0" stroke-dasharray="4,4" stroke-width="1"/>
+  <text x="70.00" y="182.80" text-anchor="end" font-size="11" fill="#475569">0.18</text>
+  <line x1="78.00" y1="114.40" x2="756.00" y2="114.40" stroke="#e2e8f0" stroke-dasharray="4,4" stroke-width="1"/>
+  <text x="70.00" y="118.40" text-anchor="end" font-size="11" fill="#475569">5.29</text>
+  <line x1="78.00" y1="50.00" x2="756.00" y2="50.00" stroke="#e2e8f0" stroke-dasharray="4,4" stroke-width="1"/>
+  <text x="70.00" y="54.00" text-anchor="end" font-size="11" fill="#475569">154.11</text>
+  <text x="18" y="211.00" text-anchor="middle" font-size="12" font-weight="500" fill="#334155" transform="rotate(-90 18 211.00)">Best Objective (log10)</text>
+  <line x1="134.50" y1="92.20" x2="134.50" y2="92.20" stroke="#2563eb" stroke-width="1.6"/>
+  <line x1="134.50" y1="100.51" x2="134.50" y2="102.33" stroke="#2563eb" stroke-width="1.6"/>
+  <line x1="123.00" y1="92.20" x2="146.00" y2="92.20" stroke="#2563eb" stroke-width="1.6"/>
+  <line x1="123.00" y1="102.33" x2="146.00" y2="102.33" stroke="#2563eb" stroke-width="1.6"/>
+  <rect x="111.50" y="92.20" width="46.00" height="8.31" fill="#2563eb" fill-opacity="0.22" stroke="#2563eb" stroke-width="1.8" rx="2"/>
+  <line x1="111.50" y1="98.85" x2="157.50" y2="98.85" stroke="#0f172a" stroke-width="2.4"/>
+  <text x="134.50" y="390.00" text-anchor="middle" font-size="11" fill="#1e293b">CMA-ES</text>
+  <line x1="247.50" y1="255.91" x2="247.50" y2="274.78" stroke="#dc2626" stroke-width="1.6"/>
+  <line x1="247.50" y1="315.41" x2="247.50" y2="319.06" stroke="#dc2626" stroke-width="1.6"/>
+  <line x1="236.00" y1="255.91" x2="259.00" y2="255.91" stroke="#dc2626" stroke-width="1.6"/>
+  <line x1="236.00" y1="319.06" x2="259.00" y2="319.06" stroke="#dc2626" stroke-width="1.6"/>
+  <rect x="224.50" y="274.78" width="46.00" height="40.63" fill="#dc2626" fill-opacity="0.22" stroke="#dc2626" stroke-width="1.8" rx="2"/>
+  <line x1="224.50" y1="290.85" x2="270.50" y2="290.85" stroke="#0f172a" stroke-width="2.4"/>
+  <text x="247.50" y="390.00" text-anchor="middle" font-size="11" fill="#1e293b">L-SHADE</text>
+  <line x1="360.50" y1="72.21" x2="360.50" y2="72.54" stroke="#059669" stroke-width="1.6"/>
+  <line x1="360.50" y1="74.89" x2="360.50" y2="79.07" stroke="#059669" stroke-width="1.6"/>
+  <line x1="349.00" y1="72.21" x2="372.00" y2="72.21" stroke="#059669" stroke-width="1.6"/>
+  <line x1="349.00" y1="79.07" x2="372.00" y2="79.07" stroke="#059669" stroke-width="1.6"/>
+  <rect x="337.50" y="72.54" width="46.00" height="2.35" fill="#059669" fill-opacity="0.22" stroke="#059669" stroke-width="1.8" rx="2"/>
+  <line x1="337.50" y1="74.00" x2="383.50" y2="74.00" stroke="#0f172a" stroke-width="2.4"/>
+  <text x="360.50" y="390.00" text-anchor="middle" font-size="11" fill="#1e293b">DE/rand/1</text>
+  <line x1="473.50" y1="97.32" x2="473.50" y2="102.33" stroke="#d97706" stroke-width="1.6"/>
+  <line x1="473.50" y1="125.32" x2="473.50" y2="125.32" stroke="#d97706" stroke-width="1.6"/>
+  <line x1="462.00" y1="97.32" x2="485.00" y2="97.32" stroke="#d97706" stroke-width="1.6"/>
+  <line x1="462.00" y1="125.32" x2="485.00" y2="125.32" stroke="#d97706" stroke-width="1.6"/>
+  <rect x="450.50" y="102.33" width="46.00" height="22.99" fill="#d97706" fill-opacity="0.22" stroke="#d97706" stroke-width="1.8" rx="2"/>
+  <line x1="450.50" y1="109.14" x2="496.50" y2="109.14" stroke="#0f172a" stroke-width="2.4"/>
+  <text x="473.50" y="390.00" text-anchor="middle" font-size="11" fill="#1e293b">PSO</text>
+  <line x1="586.50" y1="349.79" x2="586.50" y2="349.79" stroke="#7c3aed" stroke-width="1.6"/>
+  <line x1="586.50" y1="349.79" x2="586.50" y2="349.79" stroke="#7c3aed" stroke-width="1.6"/>
+  <line x1="575.00" y1="349.79" x2="598.00" y2="349.79" stroke="#7c3aed" stroke-width="1.6"/>
+  <line x1="575.00" y1="349.79" x2="598.00" y2="349.79" stroke="#7c3aed" stroke-width="1.6"/>
+  <rect x="563.50" y="349.79" width="46.00" height="2.00" fill="#7c3aed" fill-opacity="0.22" stroke="#7c3aed" stroke-width="1.8" rx="2"/>
+  <line x1="563.50" y1="349.79" x2="609.50" y2="349.79" stroke="#0f172a" stroke-width="2.4"/>
+  <text x="586.50" y="390.00" text-anchor="middle" font-size="11" fill="#1e293b">WOA</text>
+  <line x1="699.50" y1="237.47" x2="699.50" y2="241.14" stroke="#0891b2" stroke-width="1.6"/>
+  <line x1="699.50" y1="247.33" x2="699.50" y2="280.91" stroke="#0891b2" stroke-width="1.6"/>
+  <line x1="688.00" y1="237.47" x2="711.00" y2="237.47" stroke="#0891b2" stroke-width="1.6"/>
+  <line x1="688.00" y1="280.91" x2="711.00" y2="280.91" stroke="#0891b2" stroke-width="1.6"/>
+  <rect x="676.50" y="241.14" width="46.00" height="6.19" fill="#0891b2" fill-opacity="0.22" stroke="#0891b2" stroke-width="1.8" rx="2"/>
+  <line x1="676.50" y1="241.15" x2="722.50" y2="241.15" stroke="#0f172a" stroke-width="2.4"/>
+  <text x="699.50" y="390.00" text-anchor="middle" font-size="11" fill="#1e293b">GA(SBX)</text>
+</svg>

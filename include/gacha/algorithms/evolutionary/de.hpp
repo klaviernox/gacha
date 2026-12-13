@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../core/batch_eval.hpp"
 #include "../../core/bounds.hpp"
 #include "../../core/concepts.hpp"
 #include "../../core/observer.hpp"
@@ -41,7 +42,8 @@ struct DEConfig : RunOptions {
 class DifferentialEvolution {
   public:
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::ContinuousObjective<EvalFn> &&
+        requires (concepts::ContinuousObjective<EvalFn> ||
+                  concepts::BatchEvaluator<EvalFn, std::vector<double>>) &&
                  concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
@@ -73,15 +75,25 @@ class DifferentialEvolution {
         std::vector<double> best_pos(static_cast<std::size_t>(dimension), 0.0);
 
         for (int i = 0; i < config.population_size; ++i) {
-            if (i > 0 && tracker.budget_exhausted()) {
-                break;
-            }
             const std::size_t idx = static_cast<std::size_t>(i);
             encoding::sample_continuous(pop[idx], space, rng);
-            scores[idx] = tracker.evaluate(fitness, pop[idx]);
-            if (scores[idx] < best_value) {
-                best_value = scores[idx];
-                best_pos = pop[idx];
+        }
+        {
+            const std::size_t budget_cap =
+                (config.max_evals > 0 && config.max_evals < static_cast<std::size_t>(config.population_size))
+                    ? config.max_evals
+                    : static_cast<std::size_t>(config.population_size);
+            std::vector<double> init_scores;
+            evaluate_batch(fitness,
+                           std::span<const std::vector<double>>(pop.data(), budget_cap),
+                           init_scores,
+                           tracker);
+            for (std::size_t idx = 0; idx < budget_cap; ++idx) {
+                scores[idx] = init_scores[idx];
+                if (scores[idx] < best_value) {
+                    best_value = scores[idx];
+                    best_pos = pop[idx];
+                }
             }
         }
 
@@ -93,7 +105,9 @@ class DifferentialEvolution {
             return idx;
         };
 
-        std::vector<double> trial(static_cast<std::size_t>(dimension));
+        std::vector<std::vector<double>> trials;
+        trials.reserve(static_cast<std::size_t>(config.population_size));
+        std::vector<double> trial_scores;
         int total_epochs = 0;
         std::vector<double> history;
         std::vector<std::size_t> history_evals;
@@ -110,11 +124,15 @@ class DifferentialEvolution {
             total_epochs = epoch;
             const double prev_best = best_value;
 
-            for (int i = 0; i < config.population_size; ++i) {
-                if (tracker.budget_exhausted()) {
-                    break;
-                }
-                const std::size_t si = static_cast<std::size_t>(i);
+            const std::size_t max_batch =
+                (config.max_evals > 0)
+                    ? std::min<std::size_t>(static_cast<std::size_t>(config.population_size),
+                                            config.max_evals - tracker.eval_count())
+                    : static_cast<std::size_t>(config.population_size);
+            trials.resize(max_batch, std::vector<double>(static_cast<std::size_t>(dimension)));
+
+            for (std::size_t si = 0; si < max_batch; ++si) {
+                const int i = static_cast<int>(si);
                 const int r1 = pick_distinct(i, -1, -1);
                 const int r2 = pick_distinct(i, r1, -1);
                 const int r3 = (config.strategy == DEStrategy::Rand1Bin)
@@ -126,28 +144,31 @@ class DifferentialEvolution {
                     const std::size_t sd = static_cast<std::size_t>(d);
                     if (d == j_rand || unit_dist(rng) < config.crossover_rate) {
                         if (config.strategy == DEStrategy::Rand1Bin) {
-                            trial[sd] = pop[r1][sd] +
-                                        config.mutation_factor * (pop[r2][sd] - pop[r3][sd]);
+                            trials[si][sd] = pop[r1][sd] +
+                                             config.mutation_factor * (pop[r2][sd] - pop[r3][sd]);
                         } else if (config.strategy == DEStrategy::Best1Bin) {
-                            trial[sd] = best_pos[sd] +
-                                        config.mutation_factor * (pop[r1][sd] - pop[r2][sd]);
+                            trials[si][sd] = best_pos[sd] +
+                                             config.mutation_factor * (pop[r1][sd] - pop[r2][sd]);
                         } else {
-                            trial[sd] = pop[si][sd] +
-                                        config.mutation_factor * (best_pos[sd] - pop[si][sd]) +
-                                        config.mutation_factor * (pop[r1][sd] - pop[r2][sd]);
+                            trials[si][sd] = pop[si][sd] +
+                                             config.mutation_factor * (best_pos[sd] - pop[si][sd]) +
+                                             config.mutation_factor * (pop[r1][sd] - pop[r2][sd]);
                         }
                     } else {
-                        trial[sd] = pop[si][sd];
+                        trials[si][sd] = pop[si][sd];
                     }
                 }
-                apply_bounds(trial, space.bounds);
+                apply_bounds(trials[si], space.bounds);
+            }
 
-                const double trial_score = tracker.evaluate(fitness, trial);
-                if (trial_score <= scores[si]) {
-                    pop[si] = trial;
-                    scores[si] = trial_score;
-                    if (trial_score < best_value) {
-                        best_value = trial_score;
+            evaluate_batch(fitness, std::span<const std::vector<double>>(trials), trial_scores, tracker);
+
+            for (std::size_t si = 0; si < max_batch; ++si) {
+                if (trial_scores[si] <= scores[si]) {
+                    std::swap(pop[si], trials[si]);
+                    scores[si] = trial_scores[si];
+                    if (trial_scores[si] < best_value) {
+                        best_value = trial_scores[si];
                         best_pos = pop[si];
                     }
                 }
@@ -179,7 +200,8 @@ class DifferentialEvolution {
     }
 
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::ContinuousObjective<EvalFn> &&
+        requires (concepts::ContinuousObjective<EvalFn> ||
+                  concepts::BatchEvaluator<EvalFn, std::vector<double>>) &&
                  concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,

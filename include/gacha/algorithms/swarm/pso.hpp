@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../core/batch_eval.hpp"
 #include "../../core/bounds.hpp"
 #include "../../core/concepts.hpp"
 #include "../../core/observer.hpp"
@@ -71,6 +72,8 @@ OptimizationResult<std::vector<Coord>, Score> run_pso_core(int dimension,
     std::vector<Coord> g_best_pos(static_cast<std::size_t>(dimension));
     bool has_best = false;
 
+    std::vector<std::vector<Coord>> batch_pos;
+    batch_pos.reserve(particles.size());
     for (auto &p : particles) {
         p.pos = init_pos(rng);
         p.vel.resize(static_cast<std::size_t>(dimension));
@@ -79,14 +82,17 @@ OptimizationResult<std::vector<Coord>, Score> run_pso_core(int dimension,
         }
         repair_particle(p.pos, p.vel);
         p.p_best_pos = p.pos;
-        p.p_best = tracker.evaluate(evaluate, p.pos);
-        if (!has_best || is_better(p.p_best, g_best)) {
+        batch_pos.push_back(p.pos);
+    }
+    const std::size_t init_cap = tracker.remaining_budget(batch_pos.size());
+    std::vector<Score> batch_scores;
+    evaluate_batch(evaluate, std::span<const std::vector<Coord>>(batch_pos.data(), init_cap), batch_scores, tracker);
+    for (std::size_t i = 0; i < init_cap; ++i) {
+        particles[i].p_best = batch_scores[i];
+        if (!has_best || is_better(particles[i].p_best, g_best)) {
             has_best = true;
-            g_best = p.p_best;
-            g_best_pos = p.pos;
-        }
-        if (tracker.budget_exhausted()) {
-            break;
+            g_best = particles[i].p_best;
+            g_best_pos = particles[i].pos;
         }
     }
 
@@ -111,10 +117,11 @@ OptimizationResult<std::vector<Coord>, Score> run_pso_core(int dimension,
         total_epochs = epoch;
         const Score prev_best = g_best;
 
-        for (auto &p : particles) {
-            if (tracker.budget_exhausted()) {
-                break;
-            }
+        const std::size_t max_batch = tracker.remaining_budget(particles.size());
+        batch_pos.resize(max_batch);
+
+        for (std::size_t i = 0; i < max_batch; ++i) {
+            auto &p = particles[i];
             for (int d = 0; d < dimension; ++d) {
                 const std::size_t idx = static_cast<std::size_t>(d);
                 const double r1 = unit_dist(rng);
@@ -131,14 +138,17 @@ OptimizationResult<std::vector<Coord>, Score> run_pso_core(int dimension,
                 }
             }
             repair_particle(p.pos, p.vel);
-            const Score score = tracker.evaluate(evaluate, p.pos);
-            if (is_better(score, p.p_best)) {
-                p.p_best = score;
-                p.p_best_pos = p.pos;
+            batch_pos[i] = p.pos;
+        }
+        evaluate_batch(evaluate, std::span<const std::vector<Coord>>(batch_pos), batch_scores, tracker);
+        for (std::size_t i = 0; i < max_batch; ++i) {
+            if (is_better(batch_scores[i], particles[i].p_best)) {
+                particles[i].p_best = batch_scores[i];
+                particles[i].p_best_pos = particles[i].pos;
             }
-            if (is_better(score, g_best)) {
-                g_best = score;
-                g_best_pos = p.pos;
+            if (is_better(batch_scores[i], g_best)) {
+                g_best = batch_scores[i];
+                g_best_pos = particles[i].pos;
             }
         }
 
@@ -178,7 +188,8 @@ OptimizationResult<std::vector<Coord>, Score> run_pso_core(int dimension,
 class ParticleSwarm {
   public:
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::ContinuousObjective<EvalFn> &&
+        requires (concepts::ContinuousObjective<EvalFn> ||
+                  concepts::BatchEvaluator<EvalFn, std::vector<double>>) &&
                  concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
@@ -216,7 +227,8 @@ class ParticleSwarm {
     }
 
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::ContinuousObjective<EvalFn> &&
+        requires (concepts::ContinuousObjective<EvalFn> ||
+                  concepts::BatchEvaluator<EvalFn, std::vector<double>>) &&
                  concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,

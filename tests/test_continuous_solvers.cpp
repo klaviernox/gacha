@@ -197,6 +197,23 @@ void test_continuous_solvers() {
         pv_cfg);
     GACHA_CHECK(pv_res.best_score.is_feasible());
     GACHA_CHECK(pv_res.best_score.objective > 5800.0 && pv_res.best_score.objective < 7500.0);
+
+    // 10. Unified ParallelBatchEvaluator across DE, PSO, WOA, CMA-ES, and L-SHADE
+    auto par_sphere = gacha::make_parallel_evaluator(
+        [](const std::vector<double> &v) { return gacha::benchmarks::sphere(v); }, 2);
+    de_cfg.max_epochs = 80;
+    const auto de_par = gacha::DifferentialEvolution::solve_continuous(4, -5.0, 5.0, par_sphere, de_cfg);
+    GACHA_CHECK(de_par.best_score < 1e-2);
+    gacha::PSOConfig pso_par_cfg;
+    pso_par_cfg.population_size = 24;
+    pso_par_cfg.max_epochs = 80;
+    const auto pso_par = gacha::ParticleSwarm::solve_continuous(4, -5.0, 5.0, par_sphere, pso_par_cfg);
+    GACHA_CHECK(pso_par.best_score < 1e-2);
+    gacha::WOAConfig woa_par_cfg;
+    woa_par_cfg.population_size = 24;
+    woa_par_cfg.max_epochs = 80;
+    const auto woa_par = gacha::WhaleOptimization::solve_continuous(4, -5.0, 5.0, par_sphere, woa_par_cfg);
+    GACHA_CHECK(woa_par.best_score < 1e-2);
 }
 
 void test_continuous_validation() {

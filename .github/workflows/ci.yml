@@ -29,3 +29,17 @@ jobs:
 
       - name: Verify CMake install
         run: cmake --install build --config ${{ matrix.build_type }} --prefix build/install_stage
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure ASan + UBSan
+        run: cmake -B build-san -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+
+      - name: Build with Sanitizers
+        run: cmake --build build-san --parallel
+
+      - name: Run unit tests under Sanitizers
+        run: ctest --test-dir build-san --output-on-failure --verbose

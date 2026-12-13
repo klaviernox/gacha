@@ -834,8 +834,16 @@ inline std::string solve_nsga2(const std::string &req_str, const ProgressFn &on_
         const auto req = web_json::parse(req_str);
         const std::string problem = req.get("problem").as_string().empty() ? "zdt3"
                                                                            : req.get("problem").as_string();
-        const std::string solver = req.get("solver").as_string().empty() ? "nsga2"
-                                                                         : req.get("solver").as_string();
+        std::vector<std::string> solvers;
+        for (const auto &s : req.get("solvers").arr_val) {
+            solvers.push_back(s.as_string());
+        }
+        if (solvers.empty()) {
+            const std::string single_solver = req.get("solver").as_string().empty()
+                                                  ? "nsga2"
+                                                  : req.get("solver").as_string();
+            solvers.push_back(single_solver);
+        }
         const int dim = std::max(problem == "dtlz2" ? 3 : 2, std::min(30, req.get("dim").as_int(10)));
         const int pop_size = std::max(20, std::min(200, req.get("population_size").as_int(80)));
         const int epochs = std::max(10, std::min(500, req.get("epochs").as_int(200)));
@@ -848,17 +856,6 @@ inline std::string solve_nsga2(const std::string &req_str, const ProgressFn &on_
             throw std::invalid_argument("Unknown multi-objective problem: " + problem);
         }
 
-        std::string solver_label = "NSGA-II";
-        if (solver == "moead") {
-            solver_label = "MOEA/D";
-        } else if (solver == "nsga3") {
-            solver_label = "NSGA-III";
-        } else if (solver != "nsga2") {
-            throw std::invalid_argument("Unknown multi-objective solver: " + solver);
-        }
-
-        detail::emit_progress(on_progress, solver_label, 0.1, 0.0);
-
         auto eval_problem = [&](const std::vector<double> &x) -> std::vector<double> {
             if (is_zdt1) {
                 return benchmarks::zdt1(x);
@@ -868,57 +865,6 @@ inline std::string solve_nsga2(const std::string &req_str, const ProgressFn &on_
             }
             return benchmarks::dtlz2_3d(x);
         };
-
-        const auto t0 = std::chrono::steady_clock::now();
-        MultiObjectiveResult<std::vector<double>> res;
-        if (solver == "nsga2") {
-            NSGA2Config cfg;
-            cfg.population_size = pop_size;
-            cfg.max_epochs = epochs;
-            cfg.record_history = true;
-            cfg.seed = seed;
-            res = NSGA2::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
-        } else if (solver == "moead") {
-            MOEADConfig cfg;
-            cfg.population_size = pop_size;
-            cfg.neighbor_size = std::max(4, std::min(20, pop_size / 4));
-            cfg.max_epochs = epochs;
-            cfg.record_history = true;
-            cfg.seed = seed;
-            res = MOEAD::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
-        } else {
-            NSGA3Config cfg;
-            cfg.population_size = pop_size;
-            cfg.max_epochs = epochs;
-            cfg.record_history = true;
-            cfg.seed = seed;
-            res = NSGA3::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
-        }
-        const double ms = detail::elapsed_ms(t0);
-
-        constexpr double kTenPi = 31.4159265358979323846;
-        double mean_err = 0.0;
-        web_json::Value front_json = web_json::Value::array();
-        for (const auto &sol : res.pareto_front) {
-            const double f1 = sol.objectives[0];
-            const double f2 = sol.objectives[1];
-            if (is_dtlz2) {
-                const double f3 = sol.objectives.size() > 2 ? sol.objectives[2] : 0.0;
-                const double r2 = f1 * f1 + f2 * f2 + f3 * f3;
-                mean_err += std::abs(std::sqrt(std::max(0.0, r2)) - 1.0);
-            } else {
-                const double true_f2 =
-                    is_zdt1 ? (1.0 - std::sqrt(std::max(0.0, f1)))
-                            : (1.0 - std::sqrt(std::max(0.0, f1)) - f1 * std::sin(kTenPi * f1));
-                mean_err += std::abs(f2 - true_f2);
-            }
-            web_json::Value pt = web_json::Value::array();
-            for (double ov : sol.objectives) {
-                pt.push_back(ov);
-            }
-            front_json.push_back(std::move(pt));
-        }
-        mean_err /= static_cast<double>(std::max<std::size_t>(1, res.pareto_front.size()));
 
         std::vector<pareto::CostVector> ref_filtered;
         if (is_zdt1) {
@@ -938,52 +884,165 @@ inline std::string solve_nsga2(const std::string &req_str, const ProgressFn &on_
             ref_json.push_back(std::move(pt));
         }
 
-        const auto front_objs = metrics::extract_objectives(res.pareto_front);
         const std::vector<double> hv_ref = is_dtlz2 ? std::vector<double>{1.1, 1.1, 1.1}
                                                     : std::vector<double>{1.1, 1.1};
-        const double hv =
-            front_objs.empty() ? 0.0 : metrics::hypervolume(front_objs, hv_ref, 20000, seed);
-        const double igd_plus =
-            front_objs.empty() ? 0.0 : metrics::igd_plus(front_objs, ref_filtered);
-        const double spacing = metrics::spacing(front_objs);
+        constexpr double kTenPi = 31.4159265358979323846;
 
-        // Epoch frames for evolutionary Pareto front playback
-        web_json::Value frames_json = web_json::Value::array();
-        const auto &sampled_hist = detail::downsample_items(res.history, 65);
-        for (std::size_t i = 0; i < sampled_hist.size(); ++i) {
-            web_json::Value fj = web_json::Value::object();
-            const int step = sampled_hist.size() > 1
-                                 ? static_cast<int>(1 + (i * (res.history.size() - 1)) /
-                                                            (sampled_hist.size() - 1))
-                                 : 1;
-            fj["step"] = step;
-            web_json::Value pts = web_json::Value::array();
-            for (const auto &v : sampled_hist[i]) {
-                web_json::Value p = web_json::Value::array();
-                p.push_back(v[0]);
-                p.push_back(v[1]);
-                pts.push_back(std::move(p));
+        web_json::Value solver_results = web_json::Value::array();
+        const int total_solvers = static_cast<int>(solvers.size());
+
+        std::string first_label = "NSGA-II";
+        int first_front_size = 0;
+        double first_mean_err = 0.0;
+        double first_hv = 0.0;
+        double first_igd_plus = 0.0;
+        double first_spacing = 0.0;
+        double first_ms = 0.0;
+        web_json::Value first_front = web_json::Value::array();
+        web_json::Value first_frames = web_json::Value::array();
+
+        for (int s_idx = 0; s_idx < total_solvers; ++s_idx) {
+            const std::string &solver = solvers[static_cast<std::size_t>(s_idx)];
+            std::string solver_label = "NSGA-II";
+            if (solver == "moead") {
+                solver_label = "MOEA/D";
+            } else if (solver == "nsga3") {
+                solver_label = "NSGA-III";
+            } else if (solver != "nsga2") {
+                throw std::invalid_argument("Unknown multi-objective solver: " + solver);
             }
-            fj["front"] = std::move(pts);
-            frames_json.push_back(std::move(fj));
-        }
 
-        detail::emit_progress(on_progress, solver_label + " Done", 1.0, igd_plus);
+            detail::emit_progress(on_progress, solver_label,
+                                  (static_cast<double>(s_idx) + 0.1) /
+                                      static_cast<double>(total_solvers),
+                                  0.0);
+
+            const auto t0 = std::chrono::steady_clock::now();
+            MultiObjectiveResult<std::vector<double>> res;
+            if (solver == "nsga2") {
+                NSGA2Config cfg;
+                cfg.population_size = pop_size;
+                cfg.max_epochs = epochs;
+                cfg.record_history = true;
+                cfg.seed = seed;
+                res = NSGA2::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
+            } else if (solver == "moead") {
+                MOEADConfig cfg;
+                cfg.population_size = pop_size;
+                cfg.neighbor_size = std::max(4, std::min(20, pop_size / 4));
+                cfg.method = is_dtlz2 ? DecompositionMethod::PBI
+                                      : DecompositionMethod::Tchebycheff;
+                cfg.max_epochs = epochs;
+                cfg.record_history = true;
+                cfg.seed = seed;
+                res = MOEAD::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
+            } else {
+                NSGA3Config cfg;
+                cfg.population_size = pop_size;
+                cfg.max_epochs = epochs;
+                cfg.record_history = true;
+                cfg.seed = seed;
+                res = NSGA3::solve_continuous(dim, 0.0, 1.0, eval_problem, cfg);
+            }
+            const double ms = detail::elapsed_ms(t0);
+
+            double mean_err = 0.0;
+            web_json::Value front_json = web_json::Value::array();
+            for (const auto &sol : res.pareto_front) {
+                const double f1 = sol.objectives[0];
+                const double f2 = sol.objectives[1];
+                if (is_dtlz2) {
+                    const double f3 = sol.objectives.size() > 2 ? sol.objectives[2] : 0.0;
+                    const double r2 = f1 * f1 + f2 * f2 + f3 * f3;
+                    mean_err += std::abs(std::sqrt(std::max(0.0, r2)) - 1.0);
+                } else {
+                    const double true_f2 =
+                        is_zdt1 ? (1.0 - std::sqrt(std::max(0.0, f1)))
+                                : (1.0 - std::sqrt(std::max(0.0, f1)) - f1 * std::sin(kTenPi * f1));
+                    mean_err += std::abs(f2 - true_f2);
+                }
+                web_json::Value pt = web_json::Value::array();
+                for (double ov : sol.objectives) {
+                    pt.push_back(ov);
+                }
+                front_json.push_back(std::move(pt));
+            }
+            mean_err /= static_cast<double>(std::max<std::size_t>(1, res.pareto_front.size()));
+
+            const auto front_objs = metrics::extract_objectives(res.pareto_front);
+            const double hv =
+                front_objs.empty() ? 0.0 : metrics::hypervolume(front_objs, hv_ref, 20000, seed);
+            const double igd_plus =
+                front_objs.empty() ? 0.0 : metrics::igd_plus(front_objs, ref_filtered);
+            const double spacing = metrics::spacing(front_objs);
+
+            web_json::Value frames_json = web_json::Value::array();
+            const auto &sampled_hist = detail::downsample_items(res.history, 65);
+            for (std::size_t i = 0; i < sampled_hist.size(); ++i) {
+                web_json::Value fj = web_json::Value::object();
+                const int step = sampled_hist.size() > 1
+                                     ? static_cast<int>(1 + (i * (res.history.size() - 1)) /
+                                                                (sampled_hist.size() - 1))
+                                     : 1;
+                fj["step"] = step;
+                web_json::Value pts = web_json::Value::array();
+                for (const auto &v : sampled_hist[i]) {
+                    web_json::Value p = web_json::Value::array();
+                    for (double ov : v) {
+                        p.push_back(ov);
+                    }
+                    pts.push_back(std::move(p));
+                }
+                fj["front"] = std::move(pts);
+                frames_json.push_back(std::move(fj));
+            }
+
+            if (s_idx == 0) {
+                first_label = solver_label;
+                first_front_size = static_cast<int>(res.pareto_front.size());
+                first_mean_err = mean_err;
+                first_hv = hv;
+                first_igd_plus = igd_plus;
+                first_spacing = spacing;
+                first_ms = ms;
+                first_front = front_json;
+                first_frames = frames_json;
+            }
+
+            web_json::Value s_item = web_json::Value::object();
+            s_item["id"] = solver;
+            s_item["name"] = solver_label;
+            s_item["front_size"] = static_cast<int>(res.pareto_front.size());
+            s_item["mean_error"] = mean_err;
+            s_item["hv"] = hv;
+            s_item["igd_plus"] = igd_plus;
+            s_item["spacing"] = spacing;
+            s_item["time_ms"] = ms;
+            s_item["front"] = std::move(front_json);
+            s_item["frames"] = std::move(frames_json);
+            solver_results.push_back(std::move(s_item));
+
+            detail::emit_progress(on_progress, solver_label,
+                                  static_cast<double>(s_idx + 1) /
+                                      static_cast<double>(total_solvers),
+                                  igd_plus);
+        }
 
         web_json::Value out = web_json::Value::object();
         out["ok"] = true;
-        out["solver"] = solver_label;
+        out["solver"] = first_label;
         out["problem"] = problem;
         out["dim"] = dim;
-        out["front_size"] = static_cast<int>(res.pareto_front.size());
-        out["mean_error"] = mean_err;
-        out["hv"] = hv;
-        out["igd_plus"] = igd_plus;
-        out["spacing"] = spacing;
-        out["time_ms"] = ms;
-        out["front"] = std::move(front_json);
+        out["front_size"] = first_front_size;
+        out["mean_error"] = first_mean_err;
+        out["hv"] = first_hv;
+        out["igd_plus"] = first_igd_plus;
+        out["spacing"] = first_spacing;
+        out["time_ms"] = first_ms;
+        out["front"] = std::move(first_front);
         out["reference"] = std::move(ref_json);
-        out["frames"] = std::move(frames_json);
+        out["frames"] = std::move(first_frames);
+        out["solvers"] = std::move(solver_results);
         return web_json::dump(out);
     } catch (const std::exception &e) {
         return web_json::dump(detail::err_json(e.what()));
