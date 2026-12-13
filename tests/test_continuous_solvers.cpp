@@ -1,9 +1,12 @@
+#include "gacha/algorithms/evolutionary/cmaes.hpp"
 #include "gacha/algorithms/evolutionary/de.hpp"
 #include "gacha/algorithms/evolutionary/ga.hpp"
 #include "gacha/algorithms/swarm/pso.hpp"
 #include "gacha/algorithms/swarm/woa.hpp"
 #include "gacha/algorithms/trajectory/sa.hpp"
 #include "gacha/benchmarks/functions.hpp"
+#include "gacha/core/batch_eval.hpp"
+#include "gacha/core/constraints.hpp"
 #include "gacha/metrics/single_objective.hpp"
 #include "test_common.hpp"
 
@@ -144,6 +147,25 @@ void test_continuous_solvers() {
     });
     const auto stats = gacha::metrics::summarize_runs(runs, 1e-2);
     GACHA_CHECK(stats.runs == 4 && stats.success_rate == 1.0);
+
+    // 7. CMA-ES on Sphere & coupled Rosenbrock (plus ParallelBatchEvaluator)
+    gacha::CMAESConfig cma_cfg;
+    cma_cfg.max_epochs = 250;
+    cma_cfg.patience = 40;
+    cma_cfg.record_history = true;
+    auto cma_sphere = gacha::CMAES::solve_continuous(
+        5, clamp_bounds, gacha::benchmarks::sphere, cma_cfg);
+    GACHA_CHECK(cma_sphere.best_score < 1e-8);
+    GACHA_CHECK(!cma_sphere.history.empty());
+
+    gacha::CMAESConfig cma_rosen_cfg;
+    cma_rosen_cfg.max_epochs = 400;
+    cma_rosen_cfg.patience = 80;
+    auto par_rosen = gacha::make_parallel_evaluator(
+        [](const std::vector<double> &v) { return gacha::benchmarks::rosenbrock(v); }, 2);
+    auto cma_rosen = gacha::CMAES::solve_continuous(
+        4, gacha::ContinuousBounds::clamp(-5.0, 10.0), par_rosen, cma_rosen_cfg);
+    GACHA_CHECK(cma_rosen.best_score < 1e-2);
 }
 
 void test_continuous_validation() {
@@ -157,6 +179,7 @@ void test_continuous_validation() {
     GACHA_EXPECT_INVALID(gacha::WhaleOptimization::solve_continuous(0, -1.0, 1.0, dummy));
     GACHA_EXPECT_INVALID(gacha::SimulatedAnnealing::solve_continuous(2, 1.0, 1.0, dummy));
     GACHA_EXPECT_INVALID(gacha::GeneticAlgorithm::solve_continuous(0, -1.0, 1.0, dummy));
+    GACHA_EXPECT_INVALID(gacha::CMAES::solve_continuous(0, -1.0, 1.0, dummy));
 }
 
 } // namespace

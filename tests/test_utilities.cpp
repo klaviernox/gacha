@@ -1,6 +1,8 @@
 #include "gacha/benchmarks/functions.hpp"
 #include "gacha/benchmarks/graph_generator.hpp"
+#include "gacha/core/batch_eval.hpp"
 #include "gacha/core/bounds.hpp"
+#include "gacha/core/constraints.hpp"
 #include "gacha/core/pareto.hpp"
 #include "gacha/encoding/discrete.hpp"
 #include "gacha/metrics/multi_objective.hpp"
@@ -185,6 +187,24 @@ void test_bounds_benchmarks_and_pareto() {
     GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence_nfe(
                              std::array{4.0, 2.0}, std::array<std::size_t, 2>{50, 100}, 100) -
                          3.0) < 1e-12);
+
+    // Deb's FeasibilityComparator & ConstrainedScore
+    const gacha::ConstrainedScore<double> feas_good{5.0, 0.0};
+    const gacha::ConstrainedScore<double> feas_bad{10.0, 0.0};
+    const gacha::ConstrainedScore<double> infeas_near{1.0, 0.2};
+    const gacha::ConstrainedScore<double> infeas_far{0.0, 2.0};
+    const gacha::FeasibilityComparator<> fcmp{};
+    GACHA_CHECK(fcmp(feas_good, feas_bad));
+    GACHA_CHECK(fcmp(feas_bad, infeas_near));
+    GACHA_CHECK(fcmp(infeas_near, infeas_far));
+    GACHA_CHECK(gacha::total_violation(std::array{-1.0, 0.5}, std::array{1.0}, 0.25) > 1.2);
+
+    // ParallelBatchEvaluator
+    auto par_eval = gacha::make_parallel_evaluator(
+        [](const std::vector<double> &v) { return gacha::benchmarks::sphere(v); }, 2);
+    const std::vector<std::vector<double>> pts_batch{{1.0, 2.0}, {3.0, 4.0}};
+    const auto batch_scores = par_eval(std::span<const std::vector<double>>(pts_batch));
+    GACHA_CHECK(batch_scores.size() == 2 && batch_scores[0] == 5.0 && batch_scores[1] == 25.0);
 }
 
 void test_svg_rendering() {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../core/batch_eval.hpp"
 #include "../../core/bounds.hpp"
 #include "../../core/concepts.hpp"
 #include "../../core/observer.hpp"
@@ -75,13 +76,20 @@ class GeneticAlgorithm {
 
         std::vector<Individual> population;
         population.reserve(static_cast<std::size_t>(config.population_size));
-        for (int i = 0; i < config.population_size; ++i) {
-            if (i > 0 && tracker.budget_exhausted()) {
-                break;
+        {
+            std::vector<Genome> init_genomes;
+            init_genomes.reserve(static_cast<std::size_t>(config.population_size));
+            for (int i = 0; i < config.population_size; ++i) {
+                if (config.max_evals > 0 && static_cast<std::size_t>(i) >= config.max_evals) {
+                    break;
+                }
+                init_genomes.push_back(init_genome(rng));
             }
-            Genome g = init_genome(rng);
-            Score s = tracker.evaluate(evaluate, g);
-            population.push_back(Individual{std::move(g), s});
+            std::vector<Score> init_scores;
+            evaluate_batch(evaluate, std::span<const Genome>(init_genomes), init_scores, tracker);
+            for (std::size_t i = 0; i < init_genomes.size(); ++i) {
+                population.push_back(Individual{std::move(init_genomes[i]), std::move(init_scores[i])});
+            }
         }
 
         auto cmp = [&](const Individual &a, const Individual &b) {
@@ -100,6 +108,9 @@ class GeneticAlgorithm {
 
         std::vector<Individual> combined;
         combined.reserve(static_cast<std::size_t>(config.population_size) * 2);
+        std::vector<Genome> offspring_genomes;
+        offspring_genomes.reserve(static_cast<std::size_t>(config.population_size));
+        std::vector<Score> offspring_scores;
 
         std::vector<Genome> observer_agents;
         if constexpr (!is_noop_observer_v<ObserverFn>) {
@@ -114,13 +125,18 @@ class GeneticAlgorithm {
             total_epochs = epoch;
             const Score prev_best = best.score;
             combined.clear();
+            offspring_genomes.clear();
 
             const int cur_pop = static_cast<int>(population.size());
             std::uniform_int_distribution<int> mate_dist(0, cur_pop - 1);
-            for (int i = 0; i < cur_pop; ++i) {
-                if (tracker.budget_exhausted()) {
-                    break;
-                }
+            const int max_children =
+                (config.max_evals > 0)
+                    ? std::min<int>(cur_pop,
+                                    static_cast<int>(config.max_evals > tracker.eval_count()
+                                                         ? (config.max_evals - tracker.eval_count())
+                                                         : 0))
+                    : cur_pop;
+            for (int i = 0; i < max_children; ++i) {
                 Genome child = population[static_cast<std::size_t>(i)].genome;
                 if (unit_dist(rng) < config.crossover_rate) {
                     const int mate_idx = mate_dist(rng);
@@ -129,8 +145,13 @@ class GeneticAlgorithm {
                 if (unit_dist(rng) < config.mutation_rate) {
                     child = mutate(child, rng);
                 }
-                Score s = tracker.evaluate(evaluate, child);
-                combined.push_back(Individual{std::move(child), s});
+                offspring_genomes.push_back(std::move(child));
+            }
+            evaluate_batch(evaluate, std::span<const Genome>(offspring_genomes), offspring_scores,
+                           tracker);
+            for (std::size_t i = 0; i < offspring_genomes.size(); ++i) {
+                combined.push_back(
+                    Individual{std::move(offspring_genomes[i]), std::move(offspring_scores[i])});
             }
 
             for (const auto &parent : population) {
