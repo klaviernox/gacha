@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <numeric>
 #include <vector>
 
 namespace gacha::detail::mo {
@@ -24,10 +26,16 @@ struct MOIndividual {
 template <typename Genome>
 [[nodiscard]] inline bool dominates(const MOIndividual<Genome> &a,
                                     const MOIndividual<Genome> &b) noexcept {
-    if (a.violation > 0.0 || b.violation > 0.0) {
-        return constrained_strictly_dominates(
-            ConstrainedObjectives{a.objectives, a.violation},
-            ConstrainedObjectives{b.objectives, b.violation});
+    const bool a_feas = a.violation <= 0.0;
+    const bool b_feas = b.violation <= 0.0;
+    if (a_feas && !b_feas) {
+        return true;
+    }
+    if (!a_feas && b_feas) {
+        return false;
+    }
+    if (!a_feas && !b_feas) {
+        return a.violation < b.violation;
     }
     return pareto::strictly_dominates(a.objectives, b.objectives);
 }
@@ -115,23 +123,40 @@ inline void simplex_rec(int m,
         return w;
     }
 
-    auto binom = [](int n, int k) -> long long {
-        long long res = 1;
+    constexpr std::uint64_t kBinomCap = 1'000'000'000ULL;
+    auto binom = [](int n, int k) -> std::uint64_t {
+        k = std::min(k, n - k);
+        std::uint64_t res = 1;
         for (int i = 1; i <= k; ++i) {
-            res = res * (n - k + i) / i;
+            const std::uint64_t num = static_cast<std::uint64_t>(n - k + i);
+            const std::uint64_t den = static_cast<std::uint64_t>(i);
+            const std::uint64_t g1 = std::gcd(res, den);
+            const std::uint64_t r = res / g1;
+            const std::uint64_t d1 = den / g1;
+            const std::uint64_t g2 = std::gcd(num, d1);
+            const std::uint64_t n2 = num / g2;
+            const std::uint64_t d2 = d1 / g2;
+            if (n2 > 0 && r > kBinomCap / n2) {
+                return kBinomCap;
+            }
+            res = (r * n2) / d2;
+            if (res >= kBinomCap) {
+                return kBinomCap;
+            }
         }
         return res;
     };
+    const std::uint64_t target = static_cast<std::uint64_t>(std::max(1, target_pop));
     int best_h = 1;
-    long long best_diff = std::numeric_limits<long long>::max();
+    std::uint64_t best_diff = std::numeric_limits<std::uint64_t>::max();
     for (int h = 1; h <= 40; ++h) {
-        const long long cnt = binom(h + num_obj - 1, num_obj - 1);
-        const long long diff = std::abs(cnt - static_cast<long long>(target_pop));
+        const std::uint64_t cnt = binom(h + num_obj - 1, num_obj - 1);
+        const std::uint64_t diff = (cnt >= target) ? (cnt - target) : (target - cnt);
         if (diff < best_diff) {
             best_diff = diff;
             best_h = h;
         }
-        if (cnt >= target_pop && diff > best_diff) {
+        if (cnt >= target && diff > best_diff) {
             break;
         }
     }

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <random>
 #include <type_traits>
 #include <utility>
@@ -127,12 +128,15 @@ OptimizationResult<std::vector<Coord>, Score> run_pso_core(int dimension,
                 const double r1 = unit_dist(rng);
                 const double r2 = unit_dist(rng);
                 p.vel[idx] = config.w * p.vel[idx] +
-                             config.c1 * r1 * static_cast<double>(p.p_best_pos[idx] - p.pos[idx]) +
-                             config.c2 * r2 * static_cast<double>(g_best_pos[idx] - p.pos[idx]);
+                             config.c1 * r1 * (static_cast<double>(p.p_best_pos[idx]) - static_cast<double>(p.pos[idx])) +
+                             config.c2 * r2 * (static_cast<double>(g_best_pos[idx]) - static_cast<double>(p.pos[idx]));
                 if constexpr (std::is_integral_v<Coord>) {
                     p.vel[idx] = std::clamp(p.vel[idx], -vel_limit, vel_limit);
-                    p.pos[idx] = static_cast<Coord>(
-                        std::llround(static_cast<double>(p.pos[idx]) + p.vel[idx]));
+                    const double raw = std::clamp(
+                        static_cast<double>(p.pos[idx]) + p.vel[idx],
+                        static_cast<double>(std::numeric_limits<Coord>::lowest()),
+                        static_cast<double>(std::numeric_limits<Coord>::max()));
+                    p.pos[idx] = static_cast<Coord>(std::llround(raw));
                 } else {
                     p.pos[idx] += p.vel[idx];
                 }

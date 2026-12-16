@@ -277,6 +277,8 @@ class SimulatedAnnealing {
         ObserverFn &&observer = {}) {
         const encoding::ContinuousSpace space{dimension, init_low, init_high, config.bounds};
         space.validate();
+        detail::require(config.step_scale > 0.0,
+                        "SimulatedAnnealing::solve_continuous: step_scale must be > 0");
 
         std::mt19937 init_rng(config.seed ^ 0x9e3779b9U);
         const std::vector<double> initial_state = encoding::random_continuous(space, init_rng);
@@ -290,9 +292,11 @@ class SimulatedAnnealing {
             const int d = dim_dist(rng);
             const double span = space.high_at(static_cast<std::size_t>(d)) -
                                 space.low_at(static_cast<std::size_t>(d));
-            const double sigma = step_scale * span * std::sqrt(ratio);
-            std::normal_distribution<double> step_dist(0.0, sigma);
-            next[static_cast<std::size_t>(d)] += step_dist(rng);
+            if (span > 0.0) {
+                const double sigma = std::max(1e-12, step_scale * span * std::sqrt(ratio));
+                std::normal_distribution<double> step_dist(0.0, sigma);
+                next[static_cast<std::size_t>(d)] += step_dist(rng);
+            }
             apply_bounds(next, space.bounds);
             return next;
         };

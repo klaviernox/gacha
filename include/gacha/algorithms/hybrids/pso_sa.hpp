@@ -116,12 +116,14 @@ class HybridPSOSA {
                     const double r1 = unit_dist(rng);
                     const double r2 = unit_dist(rng);
                     p.vel[idx] = config.pso.w * p.vel[idx] +
-                                 config.pso.c1 * r1 * static_cast<double>(p.p_best_pos[idx] - p.pos[idx]) +
-                                 config.pso.c2 * r2 * static_cast<double>(g_best_pos[idx] - p.pos[idx]);
+                                 config.pso.c1 * r1 * (static_cast<double>(p.p_best_pos[idx]) - static_cast<double>(p.pos[idx])) +
+                                 config.pso.c2 * r2 * (static_cast<double>(g_best_pos[idx]) - static_cast<double>(p.pos[idx]));
                     p.vel[idx] = std::clamp(p.vel[idx], -max_vel, max_vel);
-                    const int cand =
-                        static_cast<int>(std::llround(static_cast<double>(p.pos[idx]) + p.vel[idx]));
-                    p.pos[idx] = std::clamp(cand, min_val, max_val);
+                    const double raw = std::clamp(
+                        static_cast<double>(p.pos[idx]) + p.vel[idx],
+                        static_cast<double>(min_val),
+                        static_cast<double>(max_val));
+                    p.pos[idx] = static_cast<int>(std::llround(raw));
                 }
                 const Score score = tracker.evaluate(evaluate, p.pos);
                 if (is_better(score, p.p_best)) {
@@ -141,8 +143,8 @@ class HybridPSOSA {
                     for (int i = 0; i < dimension; ++i) {
                         const std::size_t idx = static_cast<std::size_t>(i);
                         if (unit_dist(sa_rng) < flip_prob) {
-                            if (max_val - min_val == 1) {
-                                next[idx] = min_val + max_val - next[idx];
+                            if (static_cast<long long>(max_val) - static_cast<long long>(min_val) == 1) {
+                                next[idx] = (next[idx] == min_val) ? max_val : min_val;
                             } else if (min_val < max_val) {
                                 next[idx] = val_dist(sa_rng);
                             }

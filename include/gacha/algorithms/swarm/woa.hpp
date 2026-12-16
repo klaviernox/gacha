@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <numbers>
 #include <random>
 #include <type_traits>
@@ -84,7 +85,11 @@ bool step_woa_swarm(std::vector<WhaleAgent<Coord, Score>> &whales,
 
         auto assign_coord = [](std::size_t idx, double raw, std::vector<Coord> &out) {
             if constexpr (std::is_integral_v<Coord>) {
-                out[idx] = static_cast<Coord>(std::llround(raw));
+                const double clamped = std::clamp(
+                    raw,
+                    static_cast<double>(std::numeric_limits<Coord>::lowest()),
+                    static_cast<double>(std::numeric_limits<Coord>::max()));
+                out[idx] = static_cast<Coord>(std::llround(clamped));
             } else {
                 out[idx] = raw;
             }

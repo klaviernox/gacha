@@ -19,6 +19,22 @@ void test_mini_json_roundtrip() {
     const std::string dumped = gacha::web_json::dump(parsed);
     const auto reparsed = gacha::web_json::parse(dumped);
     GACHA_CHECK(reparsed.get("arr").arr_val[2].as_int() == 3);
+
+    // Numeric range guards (prevent UB / WASM float-to-int trap)
+    const auto big_nums = gacha::web_json::parse(R"({"u32_over":4294967296,"int_over":1e20})");
+    GACHA_CHECK(big_nums.get("u32_over").as_u32(77u) == 77u);
+    GACHA_CHECK(big_nums.get("int_over").as_int(-5) == -5);
+
+    // UTF-16 surrogate pair decoding & unpaired surrogate rejection
+    const auto emoji = gacha::web_json::parse(R"({"s":"\uD83D\uDE00"})");
+    GACHA_CHECK(emoji.get("s").as_string() == "\xF0\x9F\x98\x80");
+    GACHA_EXPECT_INVALID((void)gacha::web_json::parse(R"("\uD83D")"));
+    GACHA_EXPECT_INVALID((void)gacha::web_json::parse(R"("\uDE00")"));
+
+    // Nesting depth limit prevents stack overflow
+    std::string deep_json(200, '[');
+    deep_json.append(200, ']');
+    GACHA_EXPECT_INVALID((void)gacha::web_json::parse(deep_json));
 }
 
 void test_grid_api_and_svg() {
