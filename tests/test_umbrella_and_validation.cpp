@@ -121,6 +121,24 @@ int main() {
             2, unit_bounds, make_inconsistent_mo_eval(5), cfg));
     }
 
+    // High-dimensional simplex weights must not overflow signed integers
+    const auto many_obj_weights = gacha::detail::mo::generate_simplex_weights(20, 100);
+    GACHA_CHECK(!many_obj_weights.empty() && many_obj_weights[0].size() == 20);
+
+    // SA continuous with fixed per-dimension bound (span == 0) must not trigger normal_distribution UB
+    {
+        gacha::SAConfig sa_cfg;
+        sa_cfg.bounds = gacha::ContinuousBounds::clamp({2.0, -5.0}, {2.0, 5.0});
+        sa_cfg.max_epochs = 20;
+        const auto sa_res = gacha::SimulatedAnnealing::solve_continuous(
+            2, -5.0, 5.0, gacha::benchmarks::sphere, sa_cfg);
+        GACHA_CHECK(std::abs(sa_res.best_solution[0] - 2.0) < 1e-12);
+
+        sa_cfg.step_scale = 0.0;
+        GACHA_EXPECT_INVALID((void)gacha::SimulatedAnnealing::solve_continuous(
+            2, -5.0, 5.0, gacha::benchmarks::sphere, sa_cfg));
+    }
+
     std::cout << "test_umbrella_and_validation passed!\n";
     return 0;
 }

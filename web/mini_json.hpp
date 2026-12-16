@@ -1,11 +1,13 @@
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -58,11 +60,21 @@ struct Value {
     }
 
     int as_int(int fallback = 0) const noexcept {
-        return type == Type::Number ? static_cast<int>(std::llround(num_val)) : fallback;
+        if (type != Type::Number || !std::isfinite(num_val)) {
+            return fallback;
+        }
+        const double rounded = std::round(num_val);
+        const double lo = static_cast<double>(std::numeric_limits<int>::lowest());
+        const double hi = static_cast<double>(std::numeric_limits<int>::max());
+        if (rounded < lo || rounded > hi) {
+            return fallback;
+        }
+        return static_cast<int>(rounded);
     }
 
     std::uint32_t as_u32(std::uint32_t fallback = 42u) const noexcept {
-        if (type != Type::Number || num_val < 0.0) {
+        if (type != Type::Number || !std::isfinite(num_val) || num_val < 0.0 ||
+            num_val > static_cast<double>(std::numeric_limits<std::uint32_t>::max())) {
             return fallback;
         }
         return static_cast<std::uint32_t>(num_val);
@@ -212,11 +224,16 @@ class Parser {
         return c;
     }
 
-    Value parse_value() {
+    static constexpr int kMaxDepth = 128;
+
+    Value parse_value(int depth = 0) {
+        if (depth > kMaxDepth) {
+            throw std::invalid_argument("JSON nesting depth limit exceeded");
+        }
         skip_ws();
         char c = peek();
-        if (c == '{') return parse_object();
-        if (c == '[') return parse_array();
+        if (c == '{') return parse_object(depth + 1);
+        if (c == '[') return parse_array(depth + 1);
         if (c == '"') return Value(parse_string());
         if (c == 't') {
             expect("true");
@@ -266,25 +283,47 @@ class Parser {
                 case 'r': out.push_back('\r'); break;
                 case 't': out.push_back('\t'); break;
                 case 'u': {
-                    if (pos_ + 4 > s_.size()) {
-                        throw std::invalid_argument("Invalid unicode escape in JSON");
-                    }
-                    unsigned int cp = 0;
-                    for (int k = 0; k < 4; ++k) {
-                        char h = take();
-                        cp <<= 4;
-                        if (h >= '0' && h <= '9') cp |= static_cast<unsigned int>(h - '0');
-                        else if (h >= 'a' && h <= 'f') cp |= static_cast<unsigned int>(h - 'a' + 10);
-                        else if (h >= 'A' && h <= 'F') cp |= static_cast<unsigned int>(h - 'A' + 10);
-                        else throw std::invalid_argument("Invalid hex in JSON unicode escape");
+                    auto parse_hex4 = [&]() -> unsigned int {
+                        if (pos_ + 4 > s_.size()) {
+                            throw std::invalid_argument("Invalid unicode escape in JSON");
+                        }
+                        unsigned int code = 0;
+                        for (int k = 0; k < 4; ++k) {
+                            char h = take();
+                            code <<= 4;
+                            if (h >= '0' && h <= '9') code |= static_cast<unsigned int>(h - '0');
+                            else if (h >= 'a' && h <= 'f') code |= static_cast<unsigned int>(h - 'a' + 10);
+                            else if (h >= 'A' && h <= 'F') code |= static_cast<unsigned int>(h - 'A' + 10);
+                            else throw std::invalid_argument("Invalid hex in JSON unicode escape");
+                        }
+                        return code;
+                    };
+                    unsigned int cp = parse_hex4();
+                    if (cp >= 0xD800 && cp <= 0xDBFF) {
+                        if (pos_ + 2 > s_.size() || s_[pos_] != '\\' || s_[pos_ + 1] != 'u') {
+                            throw std::invalid_argument("Unpaired high surrogate in JSON string");
+                        }
+                        pos_ += 2;
+                        const unsigned int low = parse_hex4();
+                        if (low < 0xDC00 || low > 0xDFFF) {
+                            throw std::invalid_argument("Invalid low surrogate in JSON string");
+                        }
+                        cp = 0x10000u + (((cp - 0xD800u) << 10) | (low - 0xDC00u));
+                    } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+                        throw std::invalid_argument("Unpaired low surrogate in JSON string");
                     }
                     if (cp < 0x80) {
                         out.push_back(static_cast<char>(cp));
                     } else if (cp < 0x800) {
                         out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
                         out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-                    } else {
+                    } else if (cp < 0x10000) {
                         out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+                        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+                        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                    } else {
+                        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+                        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
                         out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
                         out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
                     }
@@ -322,7 +361,10 @@ class Parser {
         return val;
     }
 
-    Value parse_array() {
+    Value parse_array(int depth) {
+        if (depth > kMaxDepth) {
+            throw std::invalid_argument("JSON nesting depth limit exceeded");
+        }
         take(); // '['
         Value arr = Value::array();
         skip_ws();
@@ -331,7 +373,7 @@ class Parser {
             return arr;
         }
         while (true) {
-            arr.push_back(parse_value());
+            arr.push_back(parse_value(depth));
             skip_ws();
             char c = take();
             if (c == ']') break;
@@ -340,7 +382,10 @@ class Parser {
         return arr;
     }
 
-    Value parse_object() {
+    Value parse_object(int depth) {
+        if (depth > kMaxDepth) {
+            throw std::invalid_argument("JSON nesting depth limit exceeded");
+        }
         take(); // '{'
         Value obj = Value::object();
         skip_ws();
@@ -355,7 +400,7 @@ class Parser {
             if (take() != ':') {
                 throw std::invalid_argument("Expected ':' in JSON object");
             }
-            obj[key] = parse_value();
+            obj[key] = parse_value(depth);
             skip_ws();
             char c = take();
             if (c == '}') break;
