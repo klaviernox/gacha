@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <exception>
 #include <span>
 #include <thread>
 #include <type_traits>
@@ -100,8 +101,9 @@ class ParallelBatchEvaluator {
         }
 
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
-        std::vector<std::thread> threads;
+        std::vector<std::jthread> threads;
         threads.reserve(static_cast<std::size_t>(workers));
+        std::vector<std::exception_ptr> worker_errors(static_cast<std::size_t>(workers));
         const std::size_t total = candidates.size();
         const std::size_t chunk = (total + static_cast<std::size_t>(workers) - 1) /
                                   static_cast<std::size_t>(workers);
@@ -112,14 +114,23 @@ class ParallelBatchEvaluator {
             if (begin >= end) {
                 break;
             }
-            threads.emplace_back([&, begin, end]() {
-                for (std::size_t i = begin; i < end; ++i) {
-                    scores[i] = eval_(candidates[i]);
+            threads.emplace_back([&, w, begin, end]() {
+                try {
+                    for (std::size_t i = begin; i < end; ++i) {
+                        scores[i] = eval_(candidates[i]);
+                    }
+                } catch (...) {
+                    worker_errors[static_cast<std::size_t>(w)] = std::current_exception();
                 }
             });
         }
         for (auto &t : threads) {
             t.join();
+        }
+        for (const auto &eptr : worker_errors) {
+            if (eptr) {
+                std::rethrow_exception(eptr);
+            }
         }
 #endif
         return scores;

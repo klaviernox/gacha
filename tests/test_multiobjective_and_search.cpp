@@ -289,6 +289,19 @@ void test_moastar_and_validation() {
     bad_costs.passable.assign(2, std::vector<bool>(2, true));
     bad_costs.cell_costs.assign(2, std::vector<std::vector<double>>(2, {-1.0}));
     GACHA_EXPECT_INVALID((void)gacha::GridMOAStar::solve(bad_costs));
+
+    // Deep corridor (depth 25,000): verifies iterative Tarjan DFS does not stack-overflow
+    gacha::GridMOAProblem deep;
+    deep.rows = 1;
+    deep.cols = 25000;
+    deep.start = {0, 0};
+    deep.goal = {0, 24999};
+    deep.passable.assign(1, std::vector<bool>(25000, true));
+    deep.keypoints = {{0, 12500}};
+    auto deep_res = gacha::GridMOAStar::solve(deep, {1, 0});
+    GACHA_CHECK(deep_res.solvable && deep_res.completed && deep_res.solutions.size() == 1);
+    GACHA_CHECK(deep_res.solutions[0].objectives == std::vector<double>{25000.0});
+    GACHA_CHECK(deep_res.solutions[0].paths[0].size() == 25000);
 }
 
 } // namespace

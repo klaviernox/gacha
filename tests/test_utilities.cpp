@@ -208,6 +208,24 @@ void test_bounds_benchmarks_and_pareto() {
     const std::vector<std::vector<double>> pts_batch{{1.0, 2.0}, {3.0, 4.0}};
     const auto batch_scores = par_eval(std::span<const std::vector<double>>(pts_batch));
     GACHA_CHECK(batch_scores.size() == 2 && batch_scores[0] == 5.0 && batch_scores[1] == 25.0);
+
+    // ParallelBatchEvaluator must propagate worker exceptions instead of terminating
+    auto throwing_eval = gacha::make_parallel_evaluator(
+        [](const std::vector<double> &v) -> double {
+            if (v[0] > 2.0) {
+                throw std::runtime_error("worker eval failure");
+            }
+            return gacha::benchmarks::sphere(v);
+        },
+        4);
+    const std::vector<std::vector<double>> err_batch{{1.0, 0.0}, {2.0, 0.0}, {3.0, 0.0}, {4.0, 0.0}};
+    bool caught_worker_exception = false;
+    try {
+        (void)throwing_eval(std::span<const std::vector<double>>(err_batch));
+    } catch (const std::runtime_error &ex) {
+        caught_worker_exception = (std::string(ex.what()) == "worker eval failure");
+    }
+    GACHA_CHECK(caught_worker_exception);
 }
 
 void test_svg_rendering() {
