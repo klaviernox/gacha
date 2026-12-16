@@ -81,7 +81,11 @@ inline std::vector<GridCoord> bfs_path(const std::vector<std::vector<bool>> &pas
                                        GridCoord dst) {
     const int rows = static_cast<int>(passable.size());
     const int cols = rows > 0 ? static_cast<int>(passable[0].size()) : 0;
-    if (rows == 0 || cols == 0 || !passable[src.row][src.col] || !passable[dst.row][dst.col]) {
+    auto in_bounds = [&](GridCoord p) {
+        return p.row >= 0 && p.row < rows && p.col >= 0 && p.col < cols;
+    };
+    if (rows == 0 || cols == 0 || !in_bounds(src) || !in_bounds(dst) ||
+        !passable[src.row][src.col] || !passable[dst.row][dst.col]) {
         return {};
     }
     std::vector<std::vector<int>> dist(rows, std::vector<int>(cols, -1));
@@ -207,11 +211,18 @@ inline std::string solve_grid(const std::string &req_str, const ProgressFn &on_p
                                   "Start and goal must be [row, col]");
         const GridCoord start{start_arr[0].as_int(0), start_arr[1].as_int(0)};
         const GridCoord goal{goal_arr[0].as_int(rows - 1), goal_arr[1].as_int(cols - 1)};
+        auto in_bounds = [&](GridCoord p) {
+            return p.row >= 0 && p.row < rows && p.col >= 0 && p.col < cols;
+        };
+        gacha::detail::require(in_bounds(start) && in_bounds(goal),
+                               "Start and goal coordinates out of bounds");
 
         std::vector<GridCoord> keypoints;
         for (const auto &kp_val : req.get("keypoints").arr_val) {
             if (kp_val.arr_val.size() >= 2) {
-                keypoints.push_back({kp_val.arr_val[0].as_int(), kp_val.arr_val[1].as_int()});
+                const GridCoord kp{kp_val.arr_val[0].as_int(), kp_val.arr_val[1].as_int()};
+                gacha::detail::require(in_bounds(kp), "Keypoint coordinate out of bounds");
+                keypoints.push_back(kp);
             }
         }
 
@@ -1174,10 +1185,15 @@ inline std::string export_svg(const std::string &req_str) {
             const int rows = req.get("rows").as_int(11);
             const int cols = req.get("cols").as_int(11);
             const auto &grid_arr = req.get("grid").arr_val;
+            gacha::detail::require(rows > 0 && cols > 0, "Grid dimensions must be > 0");
+            gacha::detail::require(static_cast<int>(grid_arr.size()) == rows,
+                                   "Grid row count mismatch");
             std::vector<std::vector<bool>> passable(rows, std::vector<bool>(cols, true));
             std::vector<std::vector<bool>> hazards(rows, std::vector<bool>(cols, false));
             for (int r = 0; r < rows; ++r) {
                 const std::string &row_str = grid_arr[r].as_string();
+                gacha::detail::require(static_cast<int>(row_str.size()) == cols,
+                                       "Grid column count mismatch");
                 for (int c = 0; c < cols; ++c) {
                     passable[r][c] = (row_str[c] != '#');
                     hazards[r][c] = (row_str[c] == 'H');
@@ -1185,8 +1201,11 @@ inline std::string export_svg(const std::string &req_str) {
             }
             const auto &st = req.get("start").arr_val;
             const auto &gl = req.get("goal").arr_val;
+            gacha::detail::require(st.size() >= 2 && gl.size() >= 2,
+                                   "Start and goal must be [row, col]");
             std::vector<std::pair<int, int>> kps;
             for (const auto &kp : req.get("keypoints").arr_val) {
+                gacha::detail::require(kp.arr_val.size() >= 2, "Keypoint must be [row, col]");
                 kps.emplace_back(kp.arr_val[0].as_int(), kp.arr_val[1].as_int());
             }
             std::vector<svg::SvgGridPath> paths;
@@ -1195,6 +1214,8 @@ inline std::string export_svg(const std::string &req_str) {
                 gp.label = p.get("label").as_string();
                 gp.color = p.get("color").as_string();
                 for (const auto &cell : p.get("cells").arr_val) {
+                    gacha::detail::require(cell.arr_val.size() >= 2,
+                                           "Path cell must be [row, col]");
                     gp.cells.emplace_back(cell.arr_val[0].as_int(), cell.arr_val[1].as_int());
                 }
                 paths.push_back(std::move(gp));
@@ -1209,6 +1230,7 @@ inline std::string export_svg(const std::string &req_str) {
         } else if (kind == "tsp") {
             std::vector<svg::SvgPoint2D> cities;
             for (const auto &c : req.get("cities").arr_val) {
+                gacha::detail::require(c.arr_val.size() >= 2, "City must be [x, y]");
                 cities.push_back({c.arr_val[0].as_double(), c.arr_val[1].as_double()});
             }
             std::vector<int> tour;
@@ -1243,9 +1265,11 @@ inline std::string export_svg(const std::string &req_str) {
             std::vector<svg::SvgPoint2D> pts;
             std::vector<svg::SvgPoint2D> ref;
             for (const auto &p : req.get("points").arr_val) {
+                gacha::detail::require(p.arr_val.size() >= 2, "Pareto point must be [f1, f2]");
                 pts.push_back({p.arr_val[0].as_double(), p.arr_val[1].as_double()});
             }
             for (const auto &p : req.get("reference").arr_val) {
+                gacha::detail::require(p.arr_val.size() >= 2, "Reference point must be [f1, f2]");
                 ref.push_back({p.arr_val[0].as_double(), p.arr_val[1].as_double()});
             }
             svg::SvgPlotOptions opts;
@@ -1260,9 +1284,11 @@ inline std::string export_svg(const std::string &req_str) {
         } else if (kind == "min_ball") {
             std::vector<svg::SvgPoint2D> pts;
             for (const auto &p : req.get("points").arr_val) {
+                gacha::detail::require(p.arr_val.size() >= 2, "Point must be [x, y]");
                 pts.push_back({p.arr_val[0].as_double(), p.arr_val[1].as_double()});
             }
             const auto &c = req.get("center").arr_val;
+            gacha::detail::require(c.size() >= 2, "Center must be [x, y]");
             const double radius = req.get("radius").as_double(1.0);
             const std::string title = req.get("title").as_string().empty()
                                           ? "Minimum Enclosing Ball"

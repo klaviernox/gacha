@@ -288,6 +288,35 @@ void test_svg_rendering() {
 
     GACHA_EXPECT_INVALID((void)gacha::svg::render_convergence_bands({}));
     GACHA_EXPECT_INVALID((void)gacha::svg::render_boxplot({}));
+
+    // SVG color attribute XML escaping (prevent attribute breakout / XSS)
+    const std::string xss_color = R"("/><script>alert(1)</script><g a=")";
+    const std::string conv_xss = gacha::svg::render_convergence(
+        {{"S", {2.0, 1.0}, xss_color}}, {480, 300, "T", "X", "Y", false});
+    GACHA_CHECK(!contains(conv_xss, "<script>") && contains(conv_xss, "&lt;script&gt;"));
+
+    const std::string grid_xss = gacha::svg::render_grid_paths(
+        2, 2, passable, {0, 0}, {1, 1}, {}, {{"p", {{0, 0}, {1, 1}}, xss_color}});
+    GACHA_CHECK(!contains(grid_xss, "<script>") && contains(grid_xss, "&lt;script&gt;"));
+
+    const gacha::svg::SvgXYPanel xy_xss_panel{
+        "Q", "N", "S", {{"P", {{1.0, 2.0}, {2.0, 3.0}}, xss_color, true}}, false, true};
+    const std::string xy_xss = gacha::svg::render_xy_chart(xy_xss_panel);
+    GACHA_CHECK(!contains(xy_xss, "<script>") && contains(xy_xss, "&lt;script&gt;"));
+
+    // SVG grid & TSP bounds validation
+    const std::vector<std::vector<bool>> ragged_passable = {{true, true}, {true}};
+    GACHA_EXPECT_INVALID(
+        (void)gacha::svg::render_grid_paths(2, 2, ragged_passable, {0, 0}, {1, 1}, {}, {}));
+    const std::vector<std::vector<bool>> bad_hazards_rows = {{false, false}};
+    GACHA_EXPECT_INVALID((void)gacha::svg::render_grid_paths(
+        2, 2, passable, {0, 0}, {1, 1}, {}, {}, bad_hazards_rows));
+    const std::vector<std::vector<bool>> bad_hazards_cols = {{false, false}, {false}};
+    GACHA_EXPECT_INVALID((void)gacha::svg::render_grid_paths(
+        2, 2, passable, {0, 0}, {1, 1}, {}, {}, bad_hazards_cols));
+
+    GACHA_EXPECT_INVALID((void)gacha::svg::render_tsp_tour({{0.0, 0.0}, {1.0, 1.0}}, {0, 2}));
+    GACHA_EXPECT_INVALID((void)gacha::svg::render_tsp_tour({{0.0, 0.0}, {1.0, 1.0}}, {-1, 0}));
 }
 
 void test_experiment_harness() {

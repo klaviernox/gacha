@@ -410,6 +410,8 @@ class NSGA3 {
                 }
                 ConstrainedObjectives res =
                     detail::eval_mo_unified(evaluate_objectives, child, tracker);
+                detail::require(static_cast<int>(res.objectives.size()) == num_obj,
+                                "NSGA3::solve: inconsistent objective vector size");
                 combined.push_back(Individual{
                     std::move(child), std::move(res.objectives), res.violation, 0, 0.0});
             }
