@@ -137,6 +137,23 @@ void test_bounds_benchmarks_and_pareto() {
     GACHA_CHECK(!gacha::pareto::strictly_dominates(a, a));
     GACHA_CHECK(gacha::pareto::weakly_dominates(a, a));
     GACHA_CHECK(!gacha::pareto::strictly_dominates(a, c));
+    const double qnan = std::numeric_limits<double>::quiet_NaN();
+    GACHA_CHECK(!gacha::pareto::strictly_dominates(std::array{qnan, 0.0}, std::array{1.0, 1.0}));
+    GACHA_CHECK(!gacha::pareto::strictly_dominates(std::array{0.0, 0.0}, std::array{qnan, 1.0}));
+    GACHA_CHECK(std::isinf(gacha::total_violation(std::array{qnan})));
+    GACHA_CHECK(std::isinf(gacha::total_violation({}, std::array{qnan})));
+    {
+        std::vector<double> nan_p{qnan, 0.5};
+        std::vector<double> nan_v{2.0, 1.0};
+        gacha::apply_bounds(nan_p, gacha::ContinuousBounds::clamp(-1.0, 3.0), &nan_v);
+        GACHA_CHECK(std::isfinite(nan_p[0]) && nan_p[0] >= -1.0 && nan_p[0] <= 3.0 &&
+                    nan_v[0] == 0.0);
+        nan_p[0] = qnan;
+        nan_v[0] = -3.0;
+        gacha::apply_bounds(nan_p, gacha::ContinuousBounds::reflect(-1.0, 3.0), &nan_v);
+        GACHA_CHECK(std::isfinite(nan_p[0]) && nan_p[0] >= -1.0 && nan_p[0] <= 3.0 &&
+                    nan_v[0] == 0.0);
+    }
     const std::vector<gacha::pareto::CostVector> pts{a, b, c, a};
     auto front = gacha::pareto::filter_nondominated(pts);
     GACHA_CHECK(front.size() == 2 && front[0] == a && front[1] == c);

@@ -47,7 +47,7 @@ struct LexCostLess {
     }
     bool better_in_one = false;
     for (auto [va, vb] : std::views::zip(a, b)) {
-        if (va > vb + eps) {
+        if (!(va <= vb + eps)) {
             return false;
         }
         if (va < vb - eps) {

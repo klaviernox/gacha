@@ -139,6 +139,62 @@ int main() {
             2, -5.0, 5.0, gacha::benchmarks::sphere, sa_cfg));
     }
 
+    // cooling::Quick must follow T0 / (iter + 1), not factorial T0 / (iter + 1)!
+    {
+        const auto quick = gacha::cooling::quick();
+        double temp = 3000.0;
+        for (int iter = 1; iter <= 100; ++iter) {
+            temp = quick(temp, iter);
+        }
+        GACHA_CHECK(std::abs(temp - 3000.0 / 101.0) < 1e-9);
+    }
+
+    // NSGA2 crowding distance must stay finite/non-NaN even when an objective returns +inf
+    {
+        int eval_idx = 0;
+        auto inf_mo_eval = [&](const std::vector<double> &x) -> std::vector<double> {
+            ++eval_idx;
+            if (eval_idx % 5 == 0) {
+                return {std::numeric_limits<double>::infinity(), 1.0};
+            }
+            return {x[0], 1.0 - x[0]};
+        };
+        gacha::NSGA2Config cfg;
+        cfg.population_size = 8;
+        cfg.max_epochs = 4;
+        const auto res = gacha::NSGA2::solve_continuous(2, unit_bounds, inf_mo_eval, cfg);
+        GACHA_CHECK(!res.pareto_front.empty());
+        for (const auto &sol : res.pareto_front) {
+            GACHA_CHECK(!std::isnan(sol.crowding_distance));
+        }
+    }
+
+    // TabuSearch::solve_discrete must prevent immediate 2-step oscillation (v -> v+1 -> v)
+    {
+        // Local trap at x=5 (cost 1), barrier at x=6 (cost 2), x=7 (cost 3), global min at x=8 (cost 0)
+        const std::array<double, 10> landscape{10.0, 9.0, 8.0, 7.0, 6.0, 1.0, 2.0, 3.0, 0.0, 5.0};
+        gacha::TabuConfig tcfg;
+        tcfg.max_epochs = 20;
+        tcfg.patience = 0;
+        tcfg.tabu_tenure = 5;
+        std::vector<int> visited;
+        const auto tres = gacha::TabuSearch::solve_discrete(
+            1, 0, 9,
+            [&](const std::vector<int> &x) { return landscape[static_cast<std::size_t>(x[0])]; },
+            gacha::concepts::LessComparator{}, tcfg,
+            [&](const gacha::EpochSnapshot<std::vector<int>, double> &ev) {
+                if (!ev.population.empty()) {
+                    visited.push_back(ev.population[0][0]);
+                }
+            });
+        GACHA_CHECK(tres.best_score == 0.0 && tres.best_solution[0] == 8);
+        for (std::size_t i = 2; i < visited.size(); ++i) {
+            if (visited[i - 1] > 0 && visited[i - 1] < 9) {
+                GACHA_CHECK(!(visited[i] == visited[i - 2] && visited[i] != visited[i - 1]));
+            }
+        }
+    }
+
     std::cout << "test_umbrella_and_validation passed!\n";
     return 0;
 }

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <random>
 #include <unordered_map>
 #include <unordered_set>
@@ -75,6 +76,7 @@ class TabuSearch {
         Score best_score = current_score;
 
         std::unordered_map<MoveKey, int> tabu_until;
+        std::deque<std::pair<int, MoveKey>> expiry_queue;
         int total_iters = 0;
         std::vector<Score> history;
         std::vector<std::size_t> history_evals;
@@ -84,6 +86,14 @@ class TabuSearch {
         }
 
         for (int iter = 1; !tracker.epoch_limit_reached(iter - 1); ++iter) {
+            while (!expiry_queue.empty() && expiry_queue.front().first <= iter) {
+                const auto [exp_iter, exp_key] = expiry_queue.front();
+                expiry_queue.pop_front();
+                if (const auto it = tabu_until.find(exp_key);
+                    it != tabu_until.end() && it->second <= iter) {
+                    tabu_until.erase(it);
+                }
+            }
             if (tracker.budget_exhausted()) {
                 tracker.set_stop_reason(StopReason::MaxEvals);
                 break;
@@ -132,7 +142,11 @@ class TabuSearch {
             const Score chosen_score =
                 (best_admissible_idx != -1) ? best_admissible_score : best_fallback_score;
 
-            tabu_until[neighbors[chosen_idx].move] = iter + config.tabu_tenure;
+            if (config.tabu_tenure > 0) {
+                const int expire_at = iter + config.tabu_tenure;
+                tabu_until[neighbors[chosen_idx].move] = expire_at;
+                expiry_queue.emplace_back(expire_at, neighbors[chosen_idx].move);
+            }
             current = std::move(neighbors[chosen_idx].state);
             current_score = chosen_score;
 
@@ -213,12 +227,14 @@ class TabuSearch {
         const std::vector<int> initial_state =
             encoding::random_discrete(dimension, min_val, max_val, init_rng);
 
-        const int max_neighbors = (max_val - min_val == 1) ? dimension : dimension * 2;
+        const bool is_binary =
+            (static_cast<long long>(max_val) - static_cast<long long>(min_val) == 1);
+        const int max_neighbors = is_binary ? dimension : dimension * 2;
         const int sample_limit = config.neighbor_sample_size > 0
                                      ? std::min(config.neighbor_sample_size, max_neighbors)
                                      : (max_neighbors <= 256 ? max_neighbors : 256);
 
-        auto neighbors_fn = [dimension, min_val, max_val, max_neighbors, sample_limit](
+        auto neighbors_fn = [dimension, min_val, max_val, is_binary, max_neighbors, sample_limit](
                                 const std::vector<int> &cur, int, std::mt19937 &rng) {
             std::vector<TabuNeighbor<std::vector<int>, std::uint64_t>> neighbors;
             if (min_val == max_val) {
@@ -226,7 +242,7 @@ class TabuSearch {
             }
 
             auto append_dim = [&](int u) {
-                if (max_val - min_val == 1) {
+                if (is_binary) {
                     auto cand = cur;
                     cand[u] = (cand[u] == min_val) ? max_val : min_val;
                     neighbors.push_back({std::move(cand), static_cast<std::uint64_t>(u)});
@@ -242,7 +258,7 @@ class TabuSearch {
                         auto cand = cur;
                         cand[u] += 1;
                         const auto key = (static_cast<std::uint64_t>(u) << 32) |
-                                         static_cast<std::uint32_t>(cand[u]);
+                                         static_cast<std::uint32_t>(cur[u]);
                         neighbors.push_back({std::move(cand), key});
                     }
                 }
