@@ -142,37 +142,75 @@ struct TarjanContext {
         return r >= 0 && r < problem.rows && c >= 0 && c < problem.cols;
     }
 
-    void build_tree(int r, int c, int pr, int pc, int d) {
-        depth[r][c] = d;
-        low[r][c] = d;
-        flag[r][c] = ((r == problem.start.row && c == problem.start.col) ||
-                      (r == problem.goal.row && c == problem.goal.col) ||
-                      key_matrix[r][c] != -1);
+    void build_tree(int start_r, int start_c, int start_pr, int start_pc, int start_d) {
+        struct Frame {
+            int r;
+            int c;
+            int pr;
+            int pc;
+            int dir_idx;
+        };
 
-        for (const auto &dir : kDirs) {
-            const int nr = r + dir[0];
-            const int nc = c + dir[1];
-            if (!in_bounds(nr, nc) || !problem.passable[nr][nc] || (nr == pr && nc == pc)) {
-                continue;
-            }
-            if (depth[nr][nc] == 0) {
-                children[r][c].push_back({nr, nc});
-                build_tree(nr, nc, r, c, d + 1);
-                low[r][c] = std::min(low[r][c], low[nr][nc]);
-                if (flag[nr][nc]) {
-                    flag[r][c] = true;
+        auto init_node = [&](int r, int c, int d) {
+            depth[r][c] = d;
+            low[r][c] = d;
+            flag[r][c] = ((r == problem.start.row && c == problem.start.col) ||
+                          (r == problem.goal.row && c == problem.goal.col) ||
+                          key_matrix[r][c] != -1);
+        };
+
+        std::vector<Frame> stack;
+        init_node(start_r, start_c, start_d);
+        stack.push_back({start_r, start_c, start_pr, start_pc, 0});
+
+        while (!stack.empty()) {
+            auto &f = stack.back();
+            if (f.dir_idx < 4) {
+                const auto &dir = kDirs[f.dir_idx++];
+                const int nr = f.r + dir[0];
+                const int nc = f.c + dir[1];
+                if (!in_bounds(nr, nc) || !problem.passable[nr][nc] ||
+                    (nr == f.pr && nc == f.pc)) {
+                    continue;
+                }
+                if (depth[nr][nc] == 0) {
+                    const int cur_r = f.r;
+                    const int cur_c = f.c;
+                    const int next_d = depth[cur_r][cur_c] + 1;
+                    children[cur_r][cur_c].push_back({nr, nc});
+                    init_node(nr, nc, next_d);
+                    stack.push_back({nr, nc, cur_r, cur_c, 0});
+                } else {
+                    low[f.r][f.c] = std::min(low[f.r][f.c], depth[nr][nc]);
                 }
             } else {
-                low[r][c] = std::min(low[r][c], depth[nr][nc]);
+                const int r = f.r;
+                const int c = f.c;
+                const int pr = f.pr;
+                const int pc = f.pc;
+                stack.pop_back();
+                if (pr != -1) {
+                    low[pr][pc] = std::min(low[pr][pc], low[r][c]);
+                    if (flag[r][c]) {
+                        flag[pr][pc] = true;
+                    }
+                }
             }
         }
     }
 
-    void trim_tree(int r, int c) {
-        retained[r][c] = true;
-        for (const auto &next : children[r][c]) {
-            if (low[next.row][next.col] < depth[r][c] || flag[next.row][next.col]) {
-                trim_tree(next.row, next.col);
+    void trim_tree(int start_r, int start_c) {
+        std::vector<GridCoord> stack;
+        stack.push_back({start_r, start_c});
+        while (!stack.empty()) {
+            const auto cur = stack.back();
+            stack.pop_back();
+            retained[cur.row][cur.col] = true;
+            for (const auto &next : children[cur.row][cur.col]) {
+                if (low[next.row][next.col] < depth[cur.row][cur.col] ||
+                    flag[next.row][next.col]) {
+                    stack.push_back(next);
+                }
             }
         }
     }
