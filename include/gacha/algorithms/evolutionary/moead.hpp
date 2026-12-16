@@ -244,6 +244,8 @@ class MOEAD {
 
                 ConstrainedObjectives child_res =
                     detail::eval_mo_unified(evaluate_objectives, child, tracker);
+                detail::require(static_cast<int>(child_res.objectives.size()) == num_obj,
+                                "MOEAD::solve: inconsistent objective vector size");
                 for (int m = 0; m < num_obj; ++m) {
                     ideal[static_cast<std::size_t>(m)] =
                         std::min(ideal[static_cast<std::size_t>(m)],

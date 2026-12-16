@@ -173,6 +173,38 @@ void test_continuous_nsga2_minball_apis() {
         GACHA_CHECK(s.get("ok").as_bool());
         GACHA_CHECK(s.get("svg").as_string().find("<svg ") != std::string::npos);
     }
+
+    // Malformed bounds / coordinates must return ok=false instead of OOB
+    for (const char *bad_grid : {
+             R"({"rows":3,"cols":3,"grid":["...","...","..."],"start":[-1,0],"goal":[2,2]})",
+             R"({"rows":3,"cols":3,"grid":["...","...","..."],"start":[0,0],"goal":[3,2]})",
+             R"({"rows":3,"cols":3,"grid":["...","...","..."],"start":[0,0],"goal":[2,2],"keypoints":[[0,5]]})",
+         }) {
+        const auto r = gacha::web_json::parse(gacha::web::solve_grid(bad_grid));
+        GACHA_CHECK(!r.get("ok").as_bool());
+    }
+
+    for (const char *bad_svg : {
+             R"({"kind":"grid","rows":2,"cols":2,"grid":[".."],"start":[0,0],"goal":[1,1]})",
+             R"({"kind":"grid","rows":2,"cols":2,"grid":["..","."],"start":[0,0],"goal":[1,1]})",
+             R"({"kind":"grid","rows":2,"cols":2,"grid":["..",".."],"start":[0],"goal":[1,1]})",
+             R"({"kind":"grid","rows":2,"cols":2,"grid":["..",".."],"start":[0,0],"goal":[1,1],"keypoints":[[0]]})",
+             R"({"kind":"grid","rows":2,"cols":2,"grid":["..",".."],"start":[0,0],"goal":[1,1],"paths":[{"cells":[[0]]}]})",
+             R"({"kind":"tsp","cities":[[0]],"tour":[0]})",
+             R"({"kind":"tsp","cities":[[0,0],[1,1]],"tour":[0,9]})",
+             R"({"kind":"pareto","points":[[0.1]]})",
+             R"({"kind":"min_ball","points":[[0,0]],"center":[1]})",
+         }) {
+        const auto r = gacha::web_json::parse(gacha::web::export_svg(bad_svg));
+        GACHA_CHECK(!r.get("ok").as_bool());
+    }
+
+    // Export SVG must escape malicious color strings
+    const auto xss_svg = gacha::web_json::parse(gacha::web::export_svg(
+        R"({"kind":"convergence","series":[{"label":"A","color":"\"/><script>x</script>","values":[1.0,0.5]}]})"));
+    GACHA_CHECK(xss_svg.get("ok").as_bool());
+    GACHA_CHECK(xss_svg.get("svg").as_string().find("<script>") == std::string::npos);
+    GACHA_CHECK(xss_svg.get("svg").as_string().find("&lt;script&gt;") != std::string::npos);
 }
 
 } // namespace

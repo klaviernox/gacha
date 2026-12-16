@@ -464,11 +464,13 @@ class GridMOAStar {
         } else {
             detail::require(static_cast<int>(problem.cell_costs.size()) == rows,
                             "GridMOAStar::solve: cell_costs row count mismatch");
-            dim_c = static_cast<int>(problem.cell_costs[problem.start.row][problem.start.col].size());
-            detail::require(dim_c > 0, "GridMOAStar::solve: objective dimension must be > 0");
             for (int r = 0; r < rows; ++r) {
                 detail::require(static_cast<int>(problem.cell_costs[r].size()) == cols,
                                 "GridMOAStar::solve: cell_costs column count mismatch");
+            }
+            dim_c = static_cast<int>(problem.cell_costs[problem.start.row][problem.start.col].size());
+            detail::require(dim_c > 0, "GridMOAStar::solve: objective dimension must be > 0");
+            for (int r = 0; r < rows; ++r) {
                 for (int c = 0; c < cols; ++c) {
                     if (problem.passable[r][c]) {
                         detail::require(static_cast<int>(problem.cell_costs[r][c].size()) == dim_c,

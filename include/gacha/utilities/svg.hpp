@@ -251,7 +251,7 @@ inline void draw_xy_panel(std::ostringstream &out,
         if (s.points.empty()) {
             continue;
         }
-        const std::string color = pick_color(s.color, static_cast<std::size_t>(idx));
+        const std::string color = escape_xml(pick_color(s.color, static_cast<std::size_t>(idx)));
         if (s.points.size() >= 2) {
             out << "  <polyline fill=\"none\" stroke=\"" << color << "\" stroke-width=\"2.1\" "
                 << "stroke-linejoin=\"round\" stroke-linecap=\"round\" points=\"";
@@ -290,7 +290,7 @@ inline void draw_xy_panel(std::ostringstream &out,
         << "\" rx=\"6\" fill=\"#ffffff\" fill-opacity=\"0.92\" stroke=\"#cbd5e1\"/>\n";
     for (std::size_t idx = 0; idx < panel.series.size(); ++idx) {
         const double row_y = leg_y + 17.0 + 19.0 * static_cast<double>(idx);
-        const std::string color = pick_color(panel.series[idx].color, idx);
+        const std::string color = escape_xml(pick_color(panel.series[idx].color, idx));
         out << "  <line x1=\"" << fmt_num(leg_x + 9.0) << "\" y1=\"" << fmt_num(row_y - 4.0)
             << "\" x2=\"" << fmt_num(leg_x + 25.0) << "\" y2=\"" << fmt_num(row_y - 4.0)
             << "\" stroke=\"" << color << "\" stroke-width=\"2.4\"/>\n";
@@ -429,7 +429,7 @@ inline std::string render_convergence(const std::vector<SvgSeries> &series,
         if (s.values.empty()) {
             continue;
         }
-        const std::string color = detail::pick_color(s.color, s_idx);
+        const std::string color = detail::escape_xml(detail::pick_color(s.color, s_idx));
         const std::size_t step = std::max<std::size_t>(1, s.values.size() / 250);
         out << "  <polyline fill=\"none\" stroke=\"" << color << "\" stroke-width=\"2.2\" "
             << "stroke-linejoin=\"round\" stroke-linecap=\"round\" points=\"";
@@ -465,7 +465,7 @@ inline std::string render_convergence(const std::vector<SvgSeries> &series,
         << "\" rx=\"6\" fill=\"#ffffff\" fill-opacity=\"0.92\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
     for (std::size_t s_idx = 0; s_idx < series.size(); ++s_idx) {
         const double row_y = leg_y + 18.0 + 20.0 * static_cast<double>(s_idx);
-        const std::string color = detail::pick_color(series[s_idx].color, s_idx);
+        const std::string color = detail::escape_xml(detail::pick_color(series[s_idx].color, s_idx));
         out << "  <line x1=\"" << detail::fmt_num(leg_x + 10.0) << "\" y1=\""
             << detail::fmt_num(row_y - 4.0) << "\" x2=\"" << detail::fmt_num(leg_x + 28.0)
             << "\" y2=\"" << detail::fmt_num(row_y - 4.0) << "\" stroke=\"" << color
@@ -628,6 +628,18 @@ inline std::string render_grid_paths(int rows,
                                      const std::string &title = "Multi-Objective Grid Routing") {
     gacha::detail::require(rows > 0 && cols > 0 && static_cast<int>(passable.size()) == rows,
                               "svg::render_grid_paths: invalid grid dimensions");
+    for (int r = 0; r < rows; ++r) {
+        gacha::detail::require(static_cast<int>(passable[r].size()) == cols,
+                               "svg::render_grid_paths: passable column count mismatch");
+    }
+    if (!hazards.empty()) {
+        gacha::detail::require(static_cast<int>(hazards.size()) == rows,
+                               "svg::render_grid_paths: hazards row count mismatch");
+        for (int r = 0; r < rows; ++r) {
+            gacha::detail::require(static_cast<int>(hazards[r].size()) == cols,
+                                   "svg::render_grid_paths: hazards column count mismatch");
+        }
+    }
 
     const double cell = 36.0;
     const double pad_l = 24.0;
@@ -678,7 +690,7 @@ inline std::string render_grid_paths(int rows,
         if (paths[k].cells.size() < 2) {
             continue;
         }
-        const std::string color = detail::pick_color(paths[k].color, k);
+        const std::string color = detail::escape_xml(detail::pick_color(paths[k].color, k));
         const double offset = (static_cast<double>(k) - 0.5 * (n_paths - 1.0)) * 3.8;
         out << "  <polyline fill=\"none\" stroke=\"" << color << "\" stroke-opacity=\"0.88\" "
             << "stroke-width=\"3.0\" stroke-linejoin=\"round\" stroke-linecap=\"round\" points=\"";
@@ -742,7 +754,7 @@ inline std::string render_grid_paths(int rows,
 
     for (std::size_t k = 0; k < paths.size(); ++k) {
         const double py = ly + 122.0 + 22.0 * static_cast<double>(k);
-        const std::string color = detail::pick_color(paths[k].color, k);
+        const std::string color = detail::escape_xml(detail::pick_color(paths[k].color, k));
         out << "  <line x1=\"" << detail::fmt_num(lx + 12.0) << "\" y1=\""
             << detail::fmt_num(py - 4.0) << "\" x2=\"" << detail::fmt_num(lx + 30.0)
             << "\" y2=\"" << detail::fmt_num(py - 4.0) << "\" stroke=\"" << color
@@ -766,6 +778,10 @@ inline std::string render_tsp_tour(const std::vector<SvgPoint2D> &cities,
                                    int height = 440) {
     gacha::detail::require(!cities.empty() && cities.size() == tour.size(),
                               "svg::render_tsp_tour: cities and tour sizes must match and be > 0");
+    for (int idx : tour) {
+        gacha::detail::require(idx >= 0 && static_cast<std::size_t>(idx) < cities.size(),
+                               "svg::render_tsp_tour: tour city index out of bounds");
+    }
 
     double x_min = cities[0].x, x_max = cities[0].x;
     double y_min = cities[0].y, y_max = cities[0].y;

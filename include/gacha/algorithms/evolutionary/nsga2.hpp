@@ -134,14 +134,21 @@ class NSGA2 {
 
         std::vector<Individual> population;
         population.reserve(static_cast<std::size_t>(config.population_size));
+        std::size_t num_obj = 0;
         for (int i = 0; i < config.population_size; ++i) {
             if (i > 0 && tracker.budget_exhausted()) {
                 break;
             }
             Genome g = init_genome(rng);
             ConstrainedObjectives res = detail::eval_mo_unified(evaluate_objectives, g, tracker);
-            detail::require(!res.objectives.empty(),
-                            "NSGA2::solve: objective vector must not be empty");
+            if (i == 0) {
+                num_obj = res.objectives.size();
+                detail::require(num_obj > 0,
+                                "NSGA2::solve: objective vector must not be empty");
+            } else {
+                detail::require(res.objectives.size() == num_obj,
+                                "NSGA2::solve: inconsistent objective vector size");
+            }
             population.push_back(
                 Individual{std::move(g), std::move(res.objectives), res.violation, 0, 0.0});
         }
@@ -212,6 +219,8 @@ class NSGA2 {
                 }
                 ConstrainedObjectives res =
                     detail::eval_mo_unified(evaluate_objectives, child, tracker);
+                detail::require(res.objectives.size() == num_obj,
+                                "NSGA2::solve: inconsistent objective vector size");
                 combined.push_back(Individual{
                     std::move(child), std::move(res.objectives), res.violation, 0, 0.0});
             }
