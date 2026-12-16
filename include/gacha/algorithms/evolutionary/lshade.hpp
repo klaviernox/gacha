@@ -64,6 +64,7 @@ class LSHADE {
         detail::require(config.memory_size >= 1, "LSHADE: memory_size must be >= 1");
         detail::require(config.p_best_rate > 0.0 && config.p_best_rate <= 1.0,
                         "LSHADE: p_best_rate must be in (0, 1]");
+        detail::require(config.archive_rate >= 0.0, "LSHADE: archive_rate must be >= 0");
 
         detail::StopTracker tracker(config);
         std::mt19937 rng(config.seed);
@@ -78,13 +79,27 @@ class LSHADE {
         for (int i = 0; i < init_np; ++i) {
             encoding::sample_continuous(pop[static_cast<std::size_t>(i)], space, rng);
         }
-        std::vector<double> scores;
-        evaluate_batch(fitness, std::span<const std::vector<double>>(pop), scores, tracker);
+        const std::size_t init_eval_n =
+            (config.max_evals > 0 && config.max_evals < static_cast<std::size_t>(init_np))
+                ? config.max_evals
+                : static_cast<std::size_t>(init_np);
+        std::vector<double> scores(static_cast<std::size_t>(init_np),
+                                   std::numeric_limits<double>::infinity());
+        {
+            std::vector<double> init_scores;
+            evaluate_batch(fitness,
+                           std::span<const std::vector<double>>(pop.data(), init_eval_n),
+                           init_scores,
+                           tracker);
+            for (std::size_t i = 0; i < init_eval_n; ++i) {
+                scores[i] = init_scores[i];
+            }
+        }
 
         double best_score = std::numeric_limits<double>::infinity();
-        std::vector<double> best_pos(static_cast<std::size_t>(dimension), 0.0);
-        for (std::size_t i = 0; i < pop.size(); ++i) {
-            if (scores[i] < best_score) {
+        std::vector<double> best_pos = pop[0];
+        for (std::size_t i = 0; i < init_eval_n; ++i) {
+            if (i == 0 || scores[i] < best_score) {
                 best_score = scores[i];
                 best_pos = pop[i];
             }
@@ -188,14 +203,14 @@ class LSHADE {
                 const int pbest_idx = order[static_cast<std::size_t>(pbest_dist(rng))];
                 int r1 = pop_dist(rng);
                 while (r1 == i) {
-                    r1 = (r1 + 1) % cur_np;
+                    r1 = pop_dist(rng);
                 }
 
                 const int union_size = cur_np + static_cast<int>(archive.size());
                 std::uniform_int_distribution<int> union_dist(0, union_size - 1);
                 int r2 = union_dist(rng);
                 while (r2 == i || r2 == r1) {
-                    r2 = (r2 + 1) % union_size;
+                    r2 = union_dist(rng);
                 }
                 const auto &x_r2 = (r2 < cur_np)
                                        ? pop[static_cast<std::size_t>(r2)]
@@ -250,33 +265,38 @@ class LSHADE {
             // Update historical memories M_F and M_CR using weighted Lehmer mean
             if (!sf_list.empty()) {
                 double df_sum = 0.0;
+                bool all_finite = true;
                 for (double df : df_list) {
+                    if (!std::isfinite(df) || df < 0.0) {
+                        all_finite = false;
+                        break;
+                    }
                     df_sum += df;
                 }
-                if (df_sum > 0.0) {
-                    double num_f = 0.0, den_f = 0.0;
-                    double num_cr = 0.0, den_cr = 0.0;
-                    double max_cr = 0.0;
-                    for (std::size_t k = 0; k < sf_list.size(); ++k) {
-                        const double w = df_list[k] / df_sum;
-                        num_f += w * sf_list[k] * sf_list[k];
-                        den_f += w * sf_list[k];
-                        num_cr += w * scr_list[k] * scr_list[k];
-                        den_cr += w * scr_list[k];
-                        max_cr = std::max(max_cr, scr_list[k]);
-                    }
-                    if (den_f > 0.0) {
-                        mem_f[static_cast<std::size_t>(mem_ptr)] =
-                            std::clamp(num_f / den_f, 1e-3, 1.0);
-                    }
-                    if (max_cr <= 0.0 || den_cr <= 0.0) {
-                        mem_cr[static_cast<std::size_t>(mem_ptr)] = -1.0;
-                    } else {
-                        mem_cr[static_cast<std::size_t>(mem_ptr)] =
-                            std::clamp(num_cr / den_cr, 0.0, 1.0);
-                    }
-                    mem_ptr = (mem_ptr + 1) % config.memory_size;
+                const bool use_df_weights = all_finite && std::isfinite(df_sum) && df_sum > 0.0;
+                const double uniform_w = 1.0 / static_cast<double>(sf_list.size());
+                double num_f = 0.0, den_f = 0.0;
+                double num_cr = 0.0, den_cr = 0.0;
+                double max_cr = 0.0;
+                for (std::size_t k = 0; k < sf_list.size(); ++k) {
+                    const double w = use_df_weights ? (df_list[k] / df_sum) : uniform_w;
+                    num_f += w * sf_list[k] * sf_list[k];
+                    den_f += w * sf_list[k];
+                    num_cr += w * scr_list[k] * scr_list[k];
+                    den_cr += w * scr_list[k];
+                    max_cr = std::max(max_cr, scr_list[k]);
                 }
+                if (std::isfinite(den_f) && den_f > 0.0) {
+                    mem_f[static_cast<std::size_t>(mem_ptr)] =
+                        std::clamp(num_f / den_f, 1e-3, 1.0);
+                }
+                if (max_cr <= 0.0 || !std::isfinite(den_cr) || den_cr <= 0.0) {
+                    mem_cr[static_cast<std::size_t>(mem_ptr)] = -1.0;
+                } else {
+                    mem_cr[static_cast<std::size_t>(mem_ptr)] =
+                        std::clamp(num_cr / den_cr, 0.0, 1.0);
+                }
+                mem_ptr = (mem_ptr + 1) % config.memory_size;
             }
 
             if (config.record_history) {

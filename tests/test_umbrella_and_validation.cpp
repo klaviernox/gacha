@@ -195,6 +195,48 @@ int main() {
         }
     }
 
+    // LSHADE: max_evals budget respected during init & negative archive_rate rejected
+    {
+        gacha::LSHADEConfig lcfg;
+        lcfg.max_epochs = 50;
+        lcfg.max_evals = 10;
+        const auto lres = gacha::LSHADE::solve_continuous(
+            5, gacha::ContinuousBounds::clamp(-5.0, 5.0), gacha::benchmarks::sphere, lcfg);
+        GACHA_CHECK(lres.eval_count <= 10);
+
+        lcfg.archive_rate = -0.5;
+        GACHA_EXPECT_INVALID((void)gacha::LSHADE::solve_continuous(
+            5, gacha::ContinuousBounds::clamp(-5.0, 5.0), gacha::benchmarks::sphere, lcfg));
+    }
+
+    // ContinuousSpace: scalar clamp bounds must govern SBX / Polynomial Mutation, not init box
+    {
+        const gacha::encoding::ContinuousSpace sp{
+            2, -1.0, 1.0, gacha::ContinuousBounds::clamp(-10.0, 10.0)};
+        GACHA_CHECK(sp.bound_low_at(0) == -10.0 && sp.bound_high_at(0) == 10.0);
+        std::mt19937 rng(7);
+        const std::vector<double> p1{5.0, -5.0};
+        const std::vector<double> p2{8.0, -8.0};
+        const auto child = gacha::encoding::sbx_crossover(p1, p2, sp, 15.0, rng);
+        GACHA_CHECK(child[0] > 1.0 && child[1] < -1.0);
+    }
+
+    // ILS: does not overrun max_evals on local_search return
+    {
+        gacha::ILSConfig icfg;
+        icfg.max_epochs = 20;
+        icfg.max_evals = 20;
+        const auto ires = gacha::IteratedLocalSearch::solve_discrete(
+            4, 0, 3,
+            [](const std::vector<int> &x) {
+                int s = 0;
+                for (int v : x) s += v * v;
+                return static_cast<double>(s);
+            },
+            gacha::concepts::LessComparator{}, icfg);
+        GACHA_CHECK(ires.eval_count <= 20);
+    }
+
     std::cout << "test_umbrella_and_validation passed!\n";
     return 0;
 }

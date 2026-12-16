@@ -368,13 +368,15 @@ class COEAS {
             auto off_d = detail::generate_offspring(
                 parents_d, config.crossover_rate, config.mutation_rate, crossover, mutate, rng);
 
+            std::size_t evaluated_c = 0;
             for (auto &ind : off_c) {
                 if (tracker.budget_exhausted()) {
-                    ind.fitness = 0.0;
-                    continue;
+                    break;
                 }
                 ind.fitness = static_cast<double>(tracker.evaluate(evaluate_original, ind.genome));
+                ++evaluated_c;
             }
+            off_c.resize(evaluated_c);
             for (auto &ind : off_d) {
                 ind.fitness = static_cast<double>(evaluate_helper(ind.genome));
             }
@@ -400,15 +402,27 @@ class COEAS {
             pop_d = detail::competitive_select_helper(
                 merged_d, main_best_helper_fit, static_cast<int>(pop_d.size()), distance_fn, rng);
 
-            bool archive_improved = false;
+            auto insert_archive = [&](const Individual &cand) {
+                if constexpr (std::equality_comparable<Genome>) {
+                    for (auto &existing : archive) {
+                        if (existing.genome == cand.genome) {
+                            if (cand.fitness > existing.fitness) {
+                                existing.fitness = cand.fitness;
+                            }
+                            return;
+                        }
+                    }
+                }
+                archive.push_back(cand);
+            };
+
             const double archive_floor = archive.back().fitness;
             for (const auto &ind : pop_c) {
                 if (ind.fitness > archive_floor) {
-                    archive.push_back(ind);
+                    insert_archive(ind);
                 }
                 if (ind.fitness > best.fitness) {
                     best = ind;
-                    archive_improved = true;
                 }
             }
             sort_desc(archive);
@@ -417,6 +431,7 @@ class COEAS {
             }
 
             // Replacement Operation (RO): cross-population knowledge transfer
+            bool ro_improved = false;
             for (int trial = 0; trial < config.replacement_trials && !tracker.budget_exhausted();
                  ++trial) {
                 auto worst_c_it = std::min_element(
@@ -436,7 +451,12 @@ class COEAS {
 
                 if (cand_orig_fit > best.fitness) {
                     best = Individual{candidate_genome, cand_orig_fit};
-                    archive_improved = true;
+                    insert_archive(best);
+                    sort_desc(archive);
+                    if (static_cast<int>(archive.size()) > config.elite_archive_size) {
+                        archive.resize(static_cast<std::size_t>(config.elite_archive_size));
+                    }
+                    ro_improved = true;
                 }
 
                 if (cand_orig_fit > worst_c_it->fitness) {
@@ -453,7 +473,7 @@ class COEAS {
                     *worst_d_it = Individual{std::move(candidate_genome), cand_help_fit};
                 }
 
-                if (archive_improved) {
+                if (ro_improved) {
                     break;
                 }
             }

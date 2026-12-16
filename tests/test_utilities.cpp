@@ -189,6 +189,28 @@ void test_bounds_benchmarks_and_pareto() {
     const std::vector<gacha::pareto::CostVector> front3d{{1.0, 1.0, 1.0}};
     const double hv3d = gacha::metrics::hypervolume(front3d, std::array{2.0, 2.0, 2.0}, 10000, 7);
     GACHA_CHECK(std::abs(hv3d - 1.0) < 1e-9);
+    GACHA_EXPECT_INVALID(
+        (void)gacha::metrics::hypervolume(front3d, std::array{2.0, 2.0, 2.0}, 0, 7));
+
+    // GD must be RMS: sqrt(sum(d^2) / N), not sqrt(sum(d^2)) / N
+    const std::vector<gacha::pareto::CostVector> shifted_front{
+        {1.0, 1.0}, {1.0, 1.0}, {1.0, 1.0}, {1.0, 1.0}};
+    const std::vector<gacha::pareto::CostVector> origin_ref{{0.0, 1.0}};
+    GACHA_CHECK(std::abs(gacha::metrics::gd(shifted_front, origin_ref) - 1.0) < 1e-12);
+
+    // Spread only supports 2D fronts
+    const std::vector<gacha::pareto::CostVector> f3d_pair{{1.0, 2.0, 3.0}, {3.0, 2.0, 1.0}};
+    GACHA_EXPECT_INVALID((void)gacha::metrics::spread(f3d_pair, f3d_pair));
+
+    // Mann-Whitney U outcome must follow U-statistic direction even with tied medians + outlier
+    const std::vector<double> mwu_a{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1000.0};
+    const std::vector<double> mwu_b{0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+    const auto mwu_res = gacha::metrics::mann_whitney_u(mwu_a, mwu_b, 0.1, false);
+    GACHA_CHECK(mwu_res.outcome >= 0);
+    const std::vector<double> mwu_a2{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1000.0};
+    const std::vector<double> mwu_b2{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+    const auto mwu_res2 = gacha::metrics::mann_whitney_u(mwu_a2, mwu_b2, 0.05, false);
+    GACHA_CHECK(mwu_res2.outcome == 1);
 
     // Single-objective metrics
     std::vector<gacha::OptimizationResult<std::vector<int>, double>> mock_runs(3);
@@ -206,6 +228,9 @@ void test_bounds_benchmarks_and_pareto() {
     GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence(std::array{4.0, 2.0, 0.0}) - 2.0) < 1e-12);
     GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence_nfe(
                              std::array{4.0, 2.0}, std::array<std::size_t, 2>{50, 100}, 100) -
+                         4.0) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence_nfe(
+                             std::array{4.0, 2.0, 0.0}, std::array<std::size_t, 3>{0, 50, 100}, 100) -
                          3.0) < 1e-12);
 
     // Deb's FeasibilityComparator & ConstrainedScore

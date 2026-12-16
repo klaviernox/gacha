@@ -798,6 +798,12 @@ inline std::string solve_continuous(const std::string &req_str,
             item["history"] = std::move(hist_arr);
 
             if (dim == 2) {
+                if (frames.empty() || frames.back().step != res.total_steps) {
+                    frames.push_back({res.total_steps, res.best_score,
+                                      {res.best_solution[0], res.best_solution[1]},
+                                      frames.empty() ? std::vector<std::vector<double>>{}
+                                                     : frames.back().agents});
+                }
                 web_json::Value frames_json = web_json::Value::array();
                 for (const auto &fr : detail::downsample_items(frames, 70)) {
                     web_json::Value fj = web_json::Value::object();
@@ -1148,6 +1154,9 @@ inline std::string solve_min_ball(const std::string &req_str, const ProgressFn &
             }
             obj["history"] = std::move(hist);
 
+            if (frames.empty() || frames.back().step != res.total_steps) {
+                frames.push_back({res.total_steps, res.best_score, res.best_solution, {}});
+            }
             web_json::Value fj = web_json::Value::array();
             for (const auto &fr : detail::downsample_items(frames, 70)) {
                 web_json::Value item = web_json::Value::object();

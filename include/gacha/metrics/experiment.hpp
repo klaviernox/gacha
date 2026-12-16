@@ -193,7 +193,9 @@ template <std::ranges::sized_range Range>
     std::size_t idx = 0;
     while (idx < total_n) {
         std::size_t end = idx + 1;
-        while (end < total_n && std::abs(items[end].val - items[idx].val) <= 1e-14) {
+        while (end < total_n &&
+               std::abs(items[end].val - items[idx].val) <=
+                   1e-12 * std::max(std::abs(items[idx].val), std::abs(items[end].val))) {
             ++end;
         }
         const double avg_rank = 0.5 * (static_cast<double>(idx + 1) + static_cast<double>(end));
@@ -237,16 +239,7 @@ template <std::ranges::sized_range Range>
     res.p_value = std::clamp(std::erfc(z / std::numbers::sqrt2), 0.0, 1.0);
 
     if (res.p_value < alpha) {
-        std::vector<double> sa(sample_a.begin(), sample_a.end());
-        std::vector<double> sb(sample_b.begin(), sample_b.end());
-        std::ranges::sort(sa);
-        std::ranges::sort(sb);
-        const double med_a = detail::sorted_quantile(sa, 0.5);
-        const double med_b = detail::sorted_quantile(sb, 0.5);
-        const double mean_a = std::accumulate(sa.begin(), sa.end(), 0.0) / dn1;
-        const double mean_b = std::accumulate(sb.begin(), sb.end(), 0.0) / dn2;
-        const bool a_better = (med_a != med_b) ? (maximize ? (med_a > med_b) : (med_a < med_b))
-                                               : (maximize ? (mean_a > mean_b) : (mean_a < mean_b));
+        const bool a_better = maximize ? (u_a > mu_u) : (u_a < mu_u);
         res.outcome = a_better ? 1 : -1;
     }
     return res;

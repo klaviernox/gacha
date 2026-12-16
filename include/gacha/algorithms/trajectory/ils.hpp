@@ -165,10 +165,45 @@ class IteratedLocalSearch {
         detail::StopTracker tracker(config);
         std::mt19937 rng(config.seed);
 
-        auto eval_counted = [&](const State &s) -> Score { return tracker.evaluate(evaluate, s); };
+        bool has_last_eval = false;
+        State last_eval_state{};
+        Score last_eval_score{};
+        bool has_best_ls_eval = false;
+        State best_ls_state{};
+        Score best_ls_score{};
 
-        State current = local_search(initial_state, eval_counted, rng);
-        Score current_score = tracker.evaluate(evaluate, current);
+        auto eval_counted = [&](const State &s) -> Score {
+            Score sc = tracker.evaluate(evaluate, s);
+            if constexpr (std::equality_comparable<State>) {
+                last_eval_state = s;
+                last_eval_score = sc;
+                has_last_eval = true;
+                if (!has_best_ls_eval || is_better(sc, best_ls_score)) {
+                    best_ls_state = s;
+                    best_ls_score = sc;
+                    has_best_ls_eval = true;
+                }
+            }
+            return sc;
+        };
+
+        auto run_ls_scored = [&](const State &seed_state) -> std::pair<State, Score> {
+            has_last_eval = false;
+            has_best_ls_eval = false;
+            State res = local_search(seed_state, eval_counted, rng);
+            if constexpr (std::equality_comparable<State>) {
+                if (has_best_ls_eval && res == best_ls_state) {
+                    return {std::move(res), best_ls_score};
+                }
+                if (has_last_eval && res == last_eval_state) {
+                    return {std::move(res), last_eval_score};
+                }
+            }
+            Score sc = tracker.evaluate(evaluate, res);
+            return {std::move(res), sc};
+        };
+
+        auto [current, current_score] = run_ls_scored(initial_state);
         State best = current;
         Score best_score = current_score;
 
@@ -189,8 +224,7 @@ class IteratedLocalSearch {
             const Score prev_best = best_score;
 
             State kicked = perturb(current, rng);
-            State cand = local_search(kicked, eval_counted, rng);
-            Score cand_score = tracker.evaluate(evaluate, cand);
+            auto [cand, cand_score] = run_ls_scored(kicked);
 
             if (is_better(cand_score, current_score)) {
                 current = std::move(cand);

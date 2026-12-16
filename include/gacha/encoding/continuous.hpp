@@ -22,6 +22,7 @@ struct ContinuousSpace {
     ContinuousBounds bounds{};
 
     [[nodiscard]] static ContinuousSpace from_bounds(int dim, const ContinuousBounds &b) {
+        detail::require(dim > 0, "ContinuousSpace: dimension must be > 0");
         b.validate(static_cast<std::size_t>(dim));
         return ContinuousSpace{dim, b.low, b.high, b};
     }
@@ -43,6 +44,18 @@ struct ContinuousSpace {
 
     [[nodiscard]] double high_at(std::size_t d) const noexcept {
         return bounds.is_per_dimension() ? bounds.high_at(d) : init_high;
+    }
+
+    [[nodiscard]] double bound_low_at(std::size_t d) const noexcept {
+        return (bounds.mode != BoundaryMode::Unconstrained || bounds.is_per_dimension())
+                   ? bounds.low_at(d)
+                   : init_low;
+    }
+
+    [[nodiscard]] double bound_high_at(std::size_t d) const noexcept {
+        return (bounds.mode != BoundaryMode::Unconstrained || bounds.is_per_dimension())
+                   ? bounds.high_at(d)
+                   : init_high;
     }
 };
 
@@ -86,8 +99,8 @@ inline void sample_continuous(std::span<double> out,
             continue;
         }
 
-        const double lo = space.low_at(i);
-        const double hi = space.high_at(i);
+        const double lo = space.bound_low_at(i);
+        const double hi = space.bound_high_at(i);
         const double y1 = std::min(p1[i], p2[i]);
         const double y2 = std::max(p1[i], p2[i]);
         const double delta = y2 - y1;
@@ -127,8 +140,8 @@ inline void sample_continuous(std::span<double> out,
     const double mut_pow = 1.0 / (eta_m + 1.0);
 
     for (std::size_t i = 0; i < dim; ++i) {
-        const double lo = space.low_at(i);
-        const double hi = space.high_at(i);
+        const double lo = space.bound_low_at(i);
+        const double hi = space.bound_high_at(i);
         const double span = hi - lo;
         if (span <= 0.0 || unit_dist(rng) >= prob_per_var) {
             continue;

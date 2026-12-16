@@ -49,6 +49,11 @@
     return v.toFixed(3);
   }
 
+  function parseSeed(id, fallback = 42) {
+    const v = parseInt($(id).value, 10);
+    return Number.isFinite(v) && v >= 0 ? v : fallback;
+  }
+
   function runWorkerTask(action, payload) {
     if (workerBusy) {
       return Promise.reject(new Error("Solver is currently running; please wait."));
@@ -96,6 +101,18 @@
     } else if (msg.type === "result") {
       pending.resolve(msg.data);
     }
+  };
+
+  worker.onerror = (err) => {
+    workerBusy = false;
+    setStatus("error", "WASM Worker Error");
+    updateProgress(false);
+    const message = err?.message || "WebAssembly worker crashed unexpectedly.";
+    showError(message);
+    for (const [, pending] of pendingTasks) {
+      pending.reject(new Error(message));
+    }
+    pendingTasks.clear();
   };
 
   function downloadSvg(filename, svgPayload) {
@@ -337,6 +354,8 @@
     }
     gridState.result = null;
     $("btnExportGridSvg").disabled = true;
+    gridState.result = null;
+    $("btnExportGridSvg").disabled = true;
     drawGridCanvas();
   }
 
@@ -347,6 +366,8 @@
     gridState.start = [0, 0];
     gridState.goal = [n - 1, n - 1];
     gridState.keypoints = [[1, n - 2], [n - 2, 1]];
+    gridState.result = null;
+    $("btnExportGridSvg").disabled = true;
     gridState.result = null;
     $("btnExportGridSvg").disabled = true;
     drawGridCanvas();
@@ -512,6 +533,8 @@
       gridState.keypoints = gridState.keypoints.filter(([kr, kc]) => kr !== r || kc !== c);
     }
 
+    gridState.result = null;
+    $("btnExportGridSvg").disabled = true;
     drawGridCanvas();
   }
 
@@ -556,6 +579,8 @@
   $("gridSizeSelect").addEventListener("change", (e) => resizeGrid(parseInt(e.target.value, 10)));
   $("gridOverlayTop").addEventListener("change", (e) => {
     gridState.overlayTop = e.target.checked;
+    gridState.result = null;
+    $("btnExportGridSvg").disabled = true;
     drawGridCanvas();
   });
 
@@ -608,6 +633,8 @@
       }
     });
     drawConvergenceChart($("gridConvCanvas"), convSeries, { logY: false });
+    gridState.result = null;
+    $("btnExportGridSvg").disabled = true;
     drawGridCanvas();
   }
 
@@ -624,7 +651,7 @@
       max_expansions: parseInt($("gridMaxExp").value, 10) || 0,
       max_paths_per_group: 1,
       epochs: parseInt($("gridEpochs").value, 10) || 180,
-      seed: parseInt($("gridSeed").value, 10) || 42,
+      seed: parseSeed("gridSeed", 42),
     };
     runWorkerTask("solveGrid", payload)
       .then(renderGridResults)
@@ -808,18 +835,23 @@
     const { bestIdx, ux, uy } = findNearestTspCity(pt.x, pt.y);
     if (e.button === 2) {
       if (bestIdx >= 0) {
+        tspStopPlayback();
         tspState.cities.splice(bestIdx, 1);
         tspState.result = null;
+        $("btnExportTspSvg").disabled = true;
         $("tspCityCount").textContent = `Cities: ${tspState.cities.length}`;
         drawTspCanvas();
       }
       return;
     }
     if (bestIdx >= 0) {
+      tspStopPlayback();
       tspState.dragIdx = bestIdx;
     } else {
+      tspStopPlayback();
       tspState.cities.push([ux, uy]);
       tspState.result = null;
+      $("btnExportTspSvg").disabled = true;
       $("tspCityCount").textContent = `Cities: ${tspState.cities.length}`;
       drawTspCanvas();
     }
@@ -830,6 +862,7 @@
     const { ux, uy } = findNearestTspCity(pt.x, pt.y);
     tspState.cities[tspState.dragIdx] = [ux, uy];
     tspState.result = null;
+    $("btnExportTspSvg").disabled = true;
     drawTspCanvas();
   });
   window.addEventListener("mouseup", () => {
@@ -841,14 +874,18 @@
   $("tspPresetRing").addEventListener("click", () => setTspPreset("ring"));
   $("tspPresetCluster").addEventListener("click", () => setTspPreset("cluster"));
   $("tspUndoCity").addEventListener("click", () => {
+    tspStopPlayback();
     tspState.cities.pop();
     tspState.result = null;
+    $("btnExportTspSvg").disabled = true;
     $("tspCityCount").textContent = `Cities: ${tspState.cities.length}`;
     drawTspCanvas();
   });
   $("tspClearCities").addEventListener("click", () => {
+    tspStopPlayback();
     tspState.cities = [];
     tspState.result = null;
+    $("btnExportTspSvg").disabled = true;
     $("tspCityCount").textContent = "Cities: 0";
     drawTspCanvas();
   });
@@ -904,7 +941,7 @@
       solvers,
       population_size: parseInt($("tspPopSize").value, 10) || 40,
       epochs: parseInt($("tspEpochs").value, 10) || 120,
-      seed: parseInt($("tspSeed").value, 10) || 42,
+      seed: parseSeed("tspSeed", 42),
     })
       .then((res) => {
         tspState.result = res;
@@ -1111,7 +1148,11 @@
       const mapY = (y) => pad + ((high - y) / (high - low)) * ph;
 
       // Global optimum cross
-      const opt = funcName === "rosenbrock" ? [1, 1] : [0, 0];
+      const opt = funcName === "rosenbrock"
+        ? [1, 1]
+        : funcName === "schwefel"
+          ? [420.9687, 420.9687]
+          : [0, 0];
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1273,11 +1314,14 @@
       ctx.fillStyle = "#f8fafc";
       ctx.fillRect(0, 0, W, H);
       const pad = 28;
-      const mapX = (x) => pad + (x / 100) * (W - 2 * pad);
-      const mapY = (y) => pad + (y / 100) * (H - 2 * pad);
-      const scaleR = (W - 2 * pad) / 100;
+      const side = Math.min(W - 2 * pad, H - 2 * pad);
+      const ox = (W - side) * 0.5;
+      const oy = (H - side) * 0.5;
+      const mapX = (x) => ox + (x / 100) * side;
+      const mapY = (y) => oy + (y / 100) * side;
+      const scaleR = side / 100;
       ctx.strokeStyle = "#cbd5e1";
-      ctx.strokeRect(pad / 2, pad / 2, W - pad, H - pad);
+      ctx.strokeRect(ox - 10, oy - 10, side + 20, side + 20);
 
       const solvers = contState.minBallResult?.solvers || [];
       const cur = solvers[contState.replaySolverIdx];
@@ -1353,6 +1397,9 @@
   });
 
   $("contFunc").addEventListener("change", () => {
+    contStopPlayback();
+    contState.landscapeResult = null;
+    $("btnExportContSvg").disabled = true;
     if (contState.mode === "landscape") drawContinuousView();
   });
   $("nsgaProblem").addEventListener("change", () => {
@@ -1366,23 +1413,32 @@
   $("mbPresetRandom").addEventListener("click", () => setMinBallPreset("random"));
   $("mbPresetCluster").addEventListener("click", () => setMinBallPreset("cluster"));
   $("mbUndoBtn").addEventListener("click", () => {
+    contStopPlayback();
     contState.minBallPoints.pop();
     contState.minBallResult = null;
+    $("btnExportContSvg").disabled = true;
     drawContinuousView();
   });
   $("mbClearBtn").addEventListener("click", () => {
+    contStopPlayback();
     contState.minBallPoints = [];
     contState.minBallResult = null;
+    $("btnExportContSvg").disabled = true;
     drawContinuousView();
   });
 
   $("contMainCanvas").addEventListener("contextmenu", (e) => e.preventDefault());
   $("contMainCanvas").addEventListener("mousedown", (e) => {
     if (contState.mode !== "minball") return;
-    const pt = canvasCoords($("contMainCanvas"), e.clientX, e.clientY);
+    contStopPlayback();
+    const canvas = $("contMainCanvas");
+    const pt = canvasCoords(canvas, e.clientX, e.clientY);
     const pad = 28;
-    const ux = Math.max(3, Math.min(97, +(((pt.x - pad) / ($("contMainCanvas").width - 2 * pad)) * 100).toFixed(1)));
-    const uy = Math.max(3, Math.min(97, +(((pt.y - pad) / ($("contMainCanvas").height - 2 * pad)) * 100).toFixed(1)));
+    const side = Math.min(canvas.width - 2 * pad, canvas.height - 2 * pad);
+    const ox = (canvas.width - side) * 0.5;
+    const oy = (canvas.height - side) * 0.5;
+    const ux = Math.max(3, Math.min(97, +(((pt.x - ox) / side) * 100).toFixed(1)));
+    const uy = Math.max(3, Math.min(97, +(((pt.y - oy) / side) * 100).toFixed(1)));
     if (e.button === 2) {
       let best = -1, d2 = 20;
       contState.minBallPoints.forEach(([x, y], i) => {
@@ -1394,6 +1450,7 @@
       contState.minBallPoints.push([ux, uy]);
     }
     contState.minBallResult = null;
+    $("btnExportContSvg").disabled = true;
     drawContinuousView();
   });
 
@@ -1402,6 +1459,13 @@
       return contState.landscapeResult?.solvers[contState.replaySolverIdx]?.frames || [];
     }
     if (contState.mode === "nsga2") {
+      const moSolvers = contState.nsgaResult?.solvers;
+      if (moSolvers && moSolvers.length > 0) {
+        return moSolvers.reduce(
+          (longest, s) => ((s.frames?.length || 0) > longest.length ? s.frames : longest),
+          []
+        );
+      }
       return contState.nsgaResult?.frames || [];
     }
     return contState.minBallResult?.solvers[contState.replaySolverIdx]?.frames || [];
@@ -1469,7 +1533,7 @@
         solvers,
         population_size: parseInt($("contPop").value, 10) || 35,
         epochs: parseInt($("contEpochs").value, 10) || 150,
-        seed: parseInt($("contSeed").value, 10) || 42,
+        seed: parseSeed("contSeed", 42),
       })
         .then((res) => {
           contState.landscapeResult = res;
@@ -1518,7 +1582,7 @@
         dim: parseInt($("nsgaDim").value, 10) || 10,
         population_size: parseInt($("nsgaPop").value, 10) || 80,
         epochs: parseInt($("nsgaEpochs").value, 10) || 180,
-        seed: parseInt($("nsgaSeed").value, 10) || 42,
+        seed: parseSeed("nsgaSeed", 42),
       })
         .then((res) => {
           contState.nsgaResult = res;
@@ -1564,7 +1628,7 @@
       runWorkerTask("solveMinBall", {
         points: contState.minBallPoints,
         epochs: parseInt($("mbEpochs").value, 10) || 180,
-        seed: parseInt($("mbSeed").value, 10) || 42,
+        seed: parseSeed("mbSeed", 42),
       })
         .then((res) => {
           contState.minBallResult = res;
