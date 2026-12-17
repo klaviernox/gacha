@@ -119,6 +119,14 @@ class MOEAD {
                         "MOEAD::solve: population_size must be >= 4");
         detail::require(config.neighbor_size >= 2 && config.max_replacements >= 1,
                         "MOEAD::solve: neighbor_size >= 2 and max_replacements >= 1 required");
+        detail::require(config.crossover_rate >= 0.0 && config.crossover_rate <= 1.0,
+                        "MOEAD::solve: crossover_rate must be in [0, 1]");
+        detail::require(config.mutation_rate >= 0.0 && config.mutation_rate <= 1.0,
+                        "MOEAD::solve: mutation_rate must be in [0, 1]");
+        detail::require(config.neighbor_mating_prob >= 0.0 && config.neighbor_mating_prob <= 1.0,
+                        "MOEAD::solve: neighbor_mating_prob must be in [0, 1]");
+        detail::require(config.eta_c >= 0.0 && config.eta_m >= 0.0 && config.pbi_theta >= 0.0,
+                        "MOEAD::solve: eta_c, eta_m, and pbi_theta must be >= 0");
 
         detail::StopTracker tracker(config);
         std::mt19937 rng(config.seed);

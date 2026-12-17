@@ -248,6 +248,104 @@ int main() {
         GACHA_CHECK(hres.eval_count < 5000);
     }
 
+    // Generic unconstrained scalar lambda must compile with BatchEvaluator-aware solvers
+    {
+        auto generic_sphere = [](const auto &x) {
+            double s = 0.0;
+            for (double v : x) s += v * v;
+            return s;
+        };
+        const auto box = gacha::ContinuousBounds::clamp(-5.0, 5.0);
+        gacha::DEConfig dcfg;
+        dcfg.max_epochs = 20;
+        GACHA_CHECK(gacha::DifferentialEvolution::solve_continuous(2, box, generic_sphere, dcfg).best_score < 1.0);
+        gacha::GAConfig gcfg;
+        gcfg.max_epochs = 20;
+        GACHA_CHECK(gacha::GeneticAlgorithm::solve_continuous(2, box, generic_sphere, gcfg).best_score < 5.0);
+
+        // Pure BatchEvaluator lambda works with GeneticAlgorithm::solve_continuous
+        auto pure_batch = [](std::span<const std::vector<double>> batch) {
+            std::vector<double> out(batch.size());
+            for (std::size_t i = 0; i < batch.size(); ++i) {
+                out[i] = gacha::benchmarks::sphere(batch[i]);
+            }
+            return out;
+        };
+        GACHA_CHECK(gacha::GeneticAlgorithm::solve_continuous(2, box, pure_batch, gcfg).best_score < 5.0);
+    }
+
+    // StopTracker ConstrainedScore target_score & improve_eps integration
+    {
+        const gacha::FeasibilityComparator<> fcmp{};
+        const gacha::ConstrainedScore<double> infeas_low{0.0, 0.5};
+        const gacha::ConstrainedScore<double> feas_ok{2.0, 0.0};
+        const gacha::ConstrainedScore<double> feas_tiny{1.9999999999, 0.0};
+        GACHA_CHECK(!gacha::detail::is_target_reached(infeas_low, 1.0, fcmp));
+        GACHA_CHECK(gacha::detail::is_target_reached(feas_ok, 2.5, fcmp));
+        GACHA_CHECK(!gacha::detail::is_significant_improvement(feas_tiny, feas_ok, fcmp, 1e-6));
+        GACHA_CHECK(gacha::detail::is_significant_improvement(feas_ok, infeas_low, fcmp, 1e-6));
+    }
+
+    // Non-arithmetic custom Score compiles & runs with SA and ALNS
+    {
+        struct CustomScore {
+            int penalty;
+            double cost;
+        };
+        auto better = [](const CustomScore &a, const CustomScore &b) {
+            return (a.penalty != b.penalty) ? (a.penalty < b.penalty) : (a.cost < b.cost);
+        };
+        auto eval = [](const std::vector<int> &x) { return CustomScore{x[0] > 0 ? 1 : 0, static_cast<double>(x[0])}; };
+        gacha::SAConfig scfg;
+        scfg.max_epochs = 10;
+        const auto sres = gacha::SimulatedAnnealing::solve(
+            std::vector<int>{2}, eval, better,
+            [](const std::vector<int> &s, double, std::mt19937 &) {
+                return std::vector<int>{std::max(0, s[0] - 1)};
+            },
+            scfg);
+        GACHA_CHECK(sres.best_score.penalty == 0);
+
+        gacha::ALNSConfig acfg;
+        acfg.max_epochs = 10;
+        acfg.acceptance = gacha::ALNSAcceptance::HillClimbing;
+        std::vector<std::function<std::vector<int>(const std::vector<int> &, std::mt19937 &)>> destroys{
+            [](const std::vector<int> &s, std::mt19937 &) { return s; }};
+        std::vector<std::function<std::vector<int>(std::vector<int>, std::mt19937 &)>> repairs{
+            [](std::vector<int> s, std::mt19937 &) {
+                s[0] = std::max(0, s[0] - 1);
+                return s;
+            }};
+        const auto ares = gacha::ALNS::solve(std::vector<int>{2}, eval, better, destroys, repairs, acfg);
+        GACHA_CHECK(ares.best_score.penalty == 0);
+    }
+
+    // Upfront config parameter validations
+    {
+        const auto box = gacha::ContinuousBounds::clamp(-5.0, 5.0);
+        gacha::CMAESConfig ccfg;
+        ccfg.min_sigma = 0.0;
+        GACHA_EXPECT_INVALID((void)gacha::CMAES::solve_continuous(2, box, gacha::benchmarks::sphere, ccfg));
+
+        gacha::SAConfig scfg;
+        scfg.min_temp = -1.0;
+        GACHA_EXPECT_INVALID((void)gacha::SimulatedAnnealing::solve_continuous(2, -5.0, 5.0, gacha::benchmarks::sphere, scfg));
+
+        gacha::GAConfig gcfg;
+        gcfg.eta_c = -1.0;
+        GACHA_EXPECT_INVALID((void)gacha::GeneticAlgorithm::solve_continuous(2, box, gacha::benchmarks::sphere, gcfg));
+
+        gacha::ACOConfig aco_cfg;
+        aco_cfg.q = 0.0;
+        GACHA_EXPECT_INVALID((void)gacha::AntColony::solve_permutation(
+            4, [](const std::vector<int> &) { return 1.0; }, gacha::concepts::LessComparator{}, aco_cfg));
+
+        gacha::HLNSConfig hcfg;
+        hcfg.trace_decay = 1.5;
+        GACHA_EXPECT_INVALID((void)gacha::TraceGuidedHLNS::solve_permutation(
+            4, [](const std::vector<int> &) { return 1.0; }, gacha::concepts::LessComparator{}, hcfg));
+    }
+
     std::cout << "test_umbrella_and_validation passed!\n";
     return 0;
 }

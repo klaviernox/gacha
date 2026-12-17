@@ -21,9 +21,14 @@ target_include_directories(gacha INTERFACE
 )
 
 if(MSVC)
-    target_compile_options(gacha INTERFACE /W4 /Zc:__cplusplus)
+    target_compile_options(gacha INTERFACE /Zc:__cplusplus)
+endif()
+
+add_library(gacha_warnings INTERFACE)
+if(MSVC)
+    target_compile_options(gacha_warnings INTERFACE /W4)
 else()
-    target_compile_options(gacha INTERFACE -Wall -Wextra -Wpedantic)
+    target_compile_options(gacha_warnings INTERFACE -Wall -Wextra -Wpedantic)
 endif()
 
 option(GACHA_BUILD_EXAMPLES "Build benchmark/example executables" ${GACHA_IS_TOP_LEVEL})
@@ -43,7 +48,7 @@ if(GACHA_BUILD_EXAMPLES)
         engineering_benchmark
     )
         add_executable(${example_name} "examples/${example_name}.cpp")
-        target_link_libraries(${example_name} PRIVATE gacha::gacha)
+        target_link_libraries(${example_name} PRIVATE gacha::gacha gacha_warnings)
     endforeach()
 endif()
 
@@ -58,7 +63,7 @@ if(GACHA_BUILD_TESTS)
         test_playground_api
     )
         add_executable(${test_name} "tests/${test_name}.cpp")
-        target_link_libraries(${test_name} PRIVATE gacha::gacha)
+        target_link_libraries(${test_name} PRIVATE gacha::gacha gacha_warnings)
         if(test_name STREQUAL "test_playground_api")
             target_include_directories(${test_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/web")
         endif()
@@ -86,7 +91,7 @@ if(GACHA_BUILD_TESTS)
     endforeach()
 
     add_executable(gacha_header_checks ${GACHA_HEADER_CHECK_SOURCES})
-    target_link_libraries(gacha_header_checks PRIVATE gacha::gacha)
+    target_link_libraries(gacha_header_checks PRIVATE gacha::gacha gacha_warnings)
     add_test(NAME gacha_header_checks COMMAND gacha_header_checks)
 endif()
 
