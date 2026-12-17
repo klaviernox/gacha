@@ -48,12 +48,12 @@ class GeneticAlgorithm {
               typename MutateFn,
               typename ObserverFn = NoopObserver>
         requires concepts::RngInitializer<InitFn, Genome> &&
-                 concepts::ScoreComparator<BetterFn, EvalFn, Genome> &&
+                 concepts::AnyScoreComparator<BetterFn, EvalFn, Genome> &&
                  concepts::CrossoverOperator<CrossoverFn, Genome> &&
                  concepts::MutationOperator<MutateFn, Genome> &&
                  concepts::EpochObserver<
                      ObserverFn,
-                     EpochSnapshot<Genome, concepts::EvaluatedScore<EvalFn, Genome>>>
+                     EpochSnapshot<Genome, concepts::AnyEvaluatedScore<EvalFn, Genome>>>
     static auto solve(InitFn &&init_genome,
                       EvalFn &&evaluate,
                       BetterFn &&is_better,
@@ -63,8 +63,14 @@ class GeneticAlgorithm {
                       ObserverFn &&observer = {}) {
         detail::require(config.population_size > 1,
                         "GeneticAlgorithm::solve: population_size must be > 1");
+        detail::require(config.crossover_rate >= 0.0 && config.crossover_rate <= 1.0,
+                        "GeneticAlgorithm::solve: crossover_rate must be in [0, 1]");
+        detail::require(config.mutation_rate >= 0.0 && config.mutation_rate <= 1.0,
+                        "GeneticAlgorithm::solve: mutation_rate must be in [0, 1]");
+        detail::require(config.eta_c >= 0.0 && config.eta_m >= 0.0,
+                        "GeneticAlgorithm::solve: eta_c and eta_m must be >= 0");
 
-        using Score = concepts::EvaluatedScore<EvalFn, Genome>;
+        using Score = concepts::AnyEvaluatedScore<EvalFn, Genome>;
         struct Individual {
             Genome genome;
             Score score;
@@ -227,8 +233,9 @@ class GeneticAlgorithm {
      * @brief Real-coded continuous GA minimization via SBX crossover and polynomial mutation.
      */
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::ContinuousObjective<EvalFn> &&
-                 concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
+        requires(concepts::ContinuousObjective<EvalFn> ||
+                 concepts::BatchEvaluator<EvalFn, std::vector<double>>) &&
+                concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         double init_low,
@@ -268,8 +275,9 @@ class GeneticAlgorithm {
     }
 
     template <typename EvalFn, typename ObserverFn = NoopObserver>
-        requires concepts::ContinuousObjective<EvalFn> &&
-                 concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
+        requires(concepts::ContinuousObjective<EvalFn> ||
+                 concepts::BatchEvaluator<EvalFn, std::vector<double>>) &&
+                concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
     static OptimizationResult<std::vector<double>, double> solve_continuous(
         int dimension,
         const ContinuousBounds &bounds,

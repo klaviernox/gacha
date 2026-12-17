@@ -4,10 +4,12 @@
 
 #include <chrono>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 namespace gacha {
 
@@ -34,6 +36,50 @@ struct RunOptions {
 
 namespace detail {
 
+template <typename Score>
+concept ConstrainedScoreLike = requires(const Score &s) {
+    { s.objective };
+    { s.violation } -> std::convertible_to<double>;
+    { s.is_feasible() } -> std::convertible_to<bool>;
+} && std::is_arithmetic_v<std::decay_t<decltype(std::declval<const Score &>().objective)>>;
+
+template <typename Score>
+[[nodiscard]] inline double score_magnitude(const Score &s) noexcept {
+    if constexpr (std::is_arithmetic_v<Score>) {
+        return std::abs(static_cast<double>(s));
+    } else if constexpr (ConstrainedScoreLike<Score>) {
+        return s.is_feasible() ? std::abs(static_cast<double>(s.objective))
+                               : std::abs(static_cast<double>(s.violation));
+    } else {
+        return 1.0;
+    }
+}
+
+template <typename Score>
+[[nodiscard]] inline std::optional<double> score_distance(const Score &cand,
+                                                          const Score &ref) noexcept {
+    if constexpr (std::is_arithmetic_v<Score>) {
+        return std::abs(static_cast<double>(cand) - static_cast<double>(ref));
+    } else if constexpr (ConstrainedScoreLike<Score>) {
+        const bool cand_feas = cand.is_feasible();
+        const bool ref_feas = ref.is_feasible();
+        if (cand_feas && ref_feas) {
+            return std::abs(static_cast<double>(cand.objective) -
+                            static_cast<double>(ref.objective));
+        }
+        if (!cand_feas && !ref_feas) {
+            return std::abs(static_cast<double>(cand.violation) -
+                            static_cast<double>(ref.violation));
+        }
+        if (cand_feas && !ref_feas) {
+            return 0.0;
+        }
+        return std::nullopt;
+    } else {
+        return std::nullopt;
+    }
+}
+
 template <typename Score, typename BetterFn>
 [[nodiscard]] inline bool is_significant_improvement(const Score &candidate,
                                                      const Score &incumbent,
@@ -47,6 +93,18 @@ template <typename Score, typename BetterFn>
             const double diff =
                 std::abs(static_cast<double>(candidate) - static_cast<double>(incumbent));
             return diff > eps;
+        }
+    } else if constexpr (ConstrainedScoreLike<Score>) {
+        if (eps > 0.0) {
+            if (candidate.is_feasible() && incumbent.is_feasible()) {
+                const double diff = std::abs(static_cast<double>(candidate.objective) -
+                                             static_cast<double>(incumbent.objective));
+                return diff > eps;
+            }
+            if (!candidate.is_feasible() && !incumbent.is_feasible()) {
+                return std::abs(static_cast<double>(candidate.violation) -
+                                static_cast<double>(incumbent.violation)) > eps;
+            }
         }
     }
     return true;
@@ -63,6 +121,14 @@ template <typename Score, typename BetterFn>
         // Infer direction from comparator on 0 vs 1; falls back cleanly for standard orders.
         const bool maximizing = is_better(Score{1}, Score{0});
         const double b = static_cast<double>(best_score);
+        return maximizing ? (b >= *target) : (b <= *target);
+    } else if constexpr (ConstrainedScoreLike<Score>) {
+        if (!best_score.is_feasible()) {
+            return false;
+        }
+        using ObjT = std::decay_t<decltype(best_score.objective)>;
+        const bool maximizing = is_better(Score{ObjT{1}, 0.0}, Score{ObjT{0}, 0.0});
+        const double b = static_cast<double>(best_score.objective);
         return maximizing ? (b >= *target) : (b <= *target);
     }
     return false;

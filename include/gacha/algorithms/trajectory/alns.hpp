@@ -107,8 +107,7 @@ template <typename Score, typename BetterFn>
                                            const BetterFn &is_better,
                                            ALNSAcceptance mode,
                                            double temperature,
-                                           int iter,
-                                           int max_epochs,
+                                           double progress,
                                            double rtr_deviation,
                                            std::mt19937 &rng) {
     if (is_better(cand, current)) {
@@ -121,20 +120,22 @@ template <typename Score, typename BetterFn>
         if (temperature <= 1e-12) {
             return false;
         }
-        const double diff = std::abs(static_cast<double>(cand) - static_cast<double>(current));
+        const auto diff = detail::score_distance(cand, current);
+        if (!diff.has_value()) {
+            return false;
+        }
         std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
-        return std::exp(-diff / temperature) > unit_dist(rng);
+        return std::exp(-(*diff) / temperature) > unit_dist(rng);
     }
 
     // Record-to-Record travel
-    const double progress =
-        (max_epochs > 0) ? std::min(1.0, static_cast<double>(iter) / static_cast<double>(max_epochs))
-                         : 0.0;
-    const double tol_ratio = rtr_deviation * (1.0 - progress);
-    const double b = static_cast<double>(best);
-    const double c = static_cast<double>(cand);
-    const double scale = std::max(1.0, std::abs(b));
-    return std::abs(c - b) <= tol_ratio * scale;
+    const double tol_ratio = rtr_deviation * (1.0 - std::clamp(progress, 0.0, 1.0));
+    const auto diff = detail::score_distance(cand, best);
+    if (!diff.has_value()) {
+        return false;
+    }
+    const double scale = std::max(1.0, detail::score_magnitude(best));
+    return *diff <= tol_ratio * scale;
 }
 
 } // namespace detail::alns
@@ -172,6 +173,13 @@ class ALNS {
         detail::require(config.segment_length > 0, "ALNS::solve: segment_length must be > 0");
         detail::require(config.reaction_factor > 0.0 && config.reaction_factor <= 1.0,
                         "ALNS::solve: reaction_factor must be in (0, 1]");
+        detail::require(config.min_weight > 0.0, "ALNS::solve: min_weight must be > 0");
+        detail::require(config.sigma_best >= 0.0 && config.sigma_better >= 0.0 &&
+                            config.sigma_accepted >= 0.0,
+                        "ALNS::solve: operator rewards must be >= 0");
+        detail::require(config.cooling_rate > 0.0 && config.cooling_rate <= 1.0,
+                        "ALNS::solve: cooling_rate must be in (0, 1]");
+        detail::require(config.rtr_deviation >= 0.0, "ALNS::solve: rtr_deviation must be >= 0");
 
         using Score = concepts::EvaluatedScore<EvalFn, State>;
         detail::StopTracker tracker(config);
@@ -188,7 +196,7 @@ class ALNS {
         double temperature =
             (config.initial_temp > 0.0)
                 ? config.initial_temp
-                : std::max(1e-3, 0.05 * std::max(1.0, std::abs(static_cast<double>(current_score))));
+                : std::max(1e-3, 0.05 * std::max(1.0, detail::score_magnitude(current_score)));
         int total_iters = 0;
         std::vector<Score> history;
         std::vector<std::size_t> history_evals;
@@ -224,16 +232,22 @@ class ALNS {
                 current_score = candidate_score;
                 destroy_bandit.reward(d_idx, config.sigma_better);
                 repair_bandit.reward(r_idx, config.sigma_better);
-            } else if (detail::alns::accept_candidate(candidate_score,
-                                                      current_score,
-                                                      best_score,
-                                                      is_better,
-                                                      config.acceptance,
-                                                      temperature,
-                                                      iter,
-                                                      config.max_epochs,
-                                                      config.rtr_deviation,
-                                                      rng)) {
+            } else if (detail::alns::accept_candidate(
+                           candidate_score,
+                           current_score,
+                           best_score,
+                           is_better,
+                           config.acceptance,
+                           temperature,
+                           (config.max_epochs > 0)
+                               ? std::min(1.0, static_cast<double>(iter) /
+                                                   static_cast<double>(config.max_epochs))
+                               : ((config.max_evals > 0)
+                                      ? std::min(1.0, static_cast<double>(tracker.eval_count()) /
+                                                          static_cast<double>(config.max_evals))
+                                      : 0.0),
+                           config.rtr_deviation,
+                           rng)) {
                 current = std::move(candidate);
                 current_score = candidate_score;
                 destroy_bandit.reward(d_idx, config.sigma_accepted);

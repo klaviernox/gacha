@@ -29,10 +29,6 @@ struct ConstrainedScore {
         return violation <= tol;
     }
 
-    [[nodiscard]] explicit constexpr operator double() const noexcept {
-        return static_cast<double>(objective) + violation * 1e6;
-    }
-
     auto operator<=>(const ConstrainedScore &) const = default;
 };
 

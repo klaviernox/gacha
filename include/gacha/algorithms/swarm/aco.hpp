@@ -75,6 +75,7 @@ class AntColony {
         detail::require(config.population_size > 0, "AntColony: population_size must be > 0");
         detail::require(config.persistence > 0.0 && config.persistence <= 1.0,
                         "AntColony: persistence must be in (0, 1]");
+        detail::require(config.q > 0.0, "AntColony: q must be > 0");
 
         if (!heuristic.empty()) {
             detail::require(static_cast<int>(heuristic.size()) == n,

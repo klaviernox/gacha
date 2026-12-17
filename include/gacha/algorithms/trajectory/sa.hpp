@@ -104,6 +104,8 @@ class SimulatedAnnealing {
         ScheduleFn &&schedule = cooling::exponential()) {
         detail::require(config.initial_temp > 0.0,
                         "SimulatedAnnealing: initial_temp must be > 0");
+        detail::require(config.min_temp >= 0.0,
+                        "SimulatedAnnealing: min_temp must be >= 0");
         std::uniform_real_distribution<double> unit_dist(0.0, 1.0);
 
         State current_state = initial_state;
@@ -132,11 +134,9 @@ class SimulatedAnnealing {
                     best_score = current_score;
                     converged_iter = iter + 1;
                 }
-            } else {
-                const double diff = std::abs(static_cast<double>(candidate_score) -
-                                             static_cast<double>(current_score));
-                const double accept_prob = std::exp(-diff / temperature);
-                if (accept_prob > unit_dist(rng)) {
+            } else if (temperature > 0.0) {
+                if (const auto diff = detail::score_distance(candidate_score, current_score);
+                    diff.has_value() && std::exp(-(*diff) / temperature) > unit_dist(rng)) {
                     current_state = std::move(candidate_state);
                     current_score = candidate_score;
                 }
@@ -173,6 +173,8 @@ class SimulatedAnnealing {
         using Score = concepts::EvaluatedScore<EvalFn, State>;
         detail::require(config.initial_temp > 0.0,
                         "SimulatedAnnealing::solve: initial_temp must be > 0");
+        detail::require(config.min_temp >= 0.0,
+                        "SimulatedAnnealing::solve: min_temp must be >= 0");
         detail::require(config.max_epochs >= 0,
                         "SimulatedAnnealing::solve: max_epochs must be >= 0");
 
@@ -218,11 +220,9 @@ class SimulatedAnnealing {
                     best_state = current_state;
                     best_score = current_score;
                 }
-            } else {
-                const double diff = std::abs(static_cast<double>(candidate_score) -
-                                             static_cast<double>(current_score));
-                const double accept_prob = std::exp(-diff / temperature);
-                if (accept_prob > unit_dist(rng)) {
+            } else if (temperature > 0.0) {
+                if (const auto diff = detail::score_distance(candidate_score, current_score);
+                    diff.has_value() && std::exp(-(*diff) / temperature) > unit_dist(rng)) {
                     current_state = std::move(candidate_state);
                     current_score = candidate_score;
                 }

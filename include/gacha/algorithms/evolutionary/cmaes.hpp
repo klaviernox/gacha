@@ -139,6 +139,7 @@ class CMAES {
                                ? config.population_size
                                : (4 + static_cast<int>(std::floor(3.0 * std::log(static_cast<double>(n)))));
         detail::require(lambda >= 4, "CMAES: population_size (lambda) must be >= 4");
+        detail::require(config.min_sigma > 0.0, "CMAES: min_sigma must be > 0");
 
         const int mu = std::max(1, lambda / 2);
         std::vector<double> weights(static_cast<std::size_t>(mu));
@@ -232,7 +233,7 @@ class CMAES {
                 tracker.set_stop_reason(StopReason::MaxEvals);
                 break;
             }
-            if (sigma < config.min_sigma || !std::isfinite(sigma) || sigma > 1e12) {
+            if (sigma <= 0.0 || sigma < config.min_sigma || !std::isfinite(sigma) || sigma > 1e12) {
                 tracker.set_stop_reason(StopReason::ConditionMet);
                 break;
             }

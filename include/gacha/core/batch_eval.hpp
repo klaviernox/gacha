@@ -1,5 +1,6 @@
 #pragma once
 
+#include "concepts.hpp"
 #include "stop.hpp"
 #include "validation.hpp"
 
@@ -22,14 +23,44 @@ namespace gacha {
 namespace concepts {
 
 /**
+ * @brief Marker base for evaluators that provide both scalar and batch `operator()` overloads.
+ */
+struct BatchEvaluatorTag {};
+
+/**
  * @brief Batch evaluator accepting `std::span<const Genome>` and returning a score range.
+ *
+ * Short-circuits before instantiating `fn(std::span<const Genome>)` on untagged scalar
+ * evaluators so unconstrained generic scalar lambdas `[](const auto &x) { ... }` compile cleanly.
  */
 template <typename Fn, typename Genome>
 concept BatchEvaluator =
+    (std::derived_from<std::decay_t<Fn>, BatchEvaluatorTag> || !Evaluator<Fn, Genome>) &&
     std::invocable<Fn &, std::span<const Genome>> &&
     requires(Fn &fn, std::span<const Genome> batch) {
         { fn(batch).size() } -> std::convertible_to<std::size_t>;
     };
+
+template <typename EvalFn, typename Genome>
+struct AnyEvaluatedScoreHelper {
+    using type = std::decay_t<std::invoke_result_t<EvalFn &, const Genome &>>;
+};
+
+template <typename EvalFn, typename Genome>
+    requires(!Evaluator<EvalFn, Genome> && BatchEvaluator<EvalFn, Genome>)
+struct AnyEvaluatedScoreHelper<EvalFn, Genome> {
+    using type = std::decay_t<decltype(std::declval<EvalFn &>()(
+        std::declval<std::span<const Genome>>())[0])>;
+};
+
+template <typename EvalFn, typename Genome>
+    requires(Evaluator<EvalFn, Genome> || BatchEvaluator<EvalFn, Genome>)
+using AnyEvaluatedScore = typename AnyEvaluatedScoreHelper<EvalFn, Genome>::type;
+
+template <typename BetterFn, typename EvalFn, typename Genome>
+concept AnyScoreComparator =
+    (Evaluator<EvalFn, Genome> || BatchEvaluator<EvalFn, Genome>) &&
+    BetterPredicate<BetterFn, AnyEvaluatedScore<EvalFn, Genome>>;
 
 } // namespace concepts
 
@@ -188,7 +219,7 @@ class BatchThreadPool {
  * or on single-threaded Emscripten builds without pthreads.
  */
 template <typename EvalFn>
-class ParallelBatchEvaluator {
+class ParallelBatchEvaluator : public concepts::BatchEvaluatorTag {
   public:
     explicit ParallelBatchEvaluator(EvalFn eval, int num_threads = 0)
         : eval_(std::move(eval)), num_threads_(num_threads) {

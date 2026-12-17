@@ -52,6 +52,8 @@ class TraceGuidedHLNS {
         space.validate();
         detail::require(config.population_size > 1 && config.elite_size >= 1,
                         "TraceGuidedHLNS: population_size must be > 1 and elite_size >= 1");
+        detail::require(config.trace_decay >= 0.0 && config.trace_decay <= 1.0,
+                        "TraceGuidedHLNS: trace_decay must be in [0, 1]");
 
         using Score = concepts::EvaluatedScore<EvalFn, std::vector<int>>;
         struct Individual {

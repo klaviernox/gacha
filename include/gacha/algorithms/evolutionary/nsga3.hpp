@@ -333,6 +333,12 @@ class NSGA3 {
                                               ObserverFn &&observer = {}) {
         detail::require(config.population_size >= 4,
                         "NSGA3::solve: population_size must be >= 4");
+        detail::require(config.crossover_rate >= 0.0 && config.crossover_rate <= 1.0,
+                        "NSGA3::solve: crossover_rate must be in [0, 1]");
+        detail::require(config.mutation_rate >= 0.0 && config.mutation_rate <= 1.0,
+                        "NSGA3::solve: mutation_rate must be in [0, 1]");
+        detail::require(config.eta_c >= 0.0 && config.eta_m >= 0.0,
+                        "NSGA3::solve: eta_c and eta_m must be >= 0");
 
         using Individual = detail::mo::MOIndividual<Genome>;
         detail::StopTracker tracker(config);
