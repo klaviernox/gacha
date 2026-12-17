@@ -191,6 +191,8 @@ class MOEAD {
 
         std::vector<int> perm(static_cast<std::size_t>(active_n));
         std::iota(perm.begin(), perm.end(), 0);
+        std::vector<int> update_pool;
+        update_pool.reserve(static_cast<std::size_t>(active_n));
         std::uniform_int_distribution<int> global_dist(0, active_n - 1);
 
         std::vector<std::vector<pareto::CostVector>> history;
@@ -252,9 +254,9 @@ class MOEAD {
                                  child_res.objectives[static_cast<std::size_t>(m)]);
                 }
 
-                std::vector<int> update_pool;
                 if (use_neighborhood) {
-                    update_pool = neighbors[static_cast<std::size_t>(i)];
+                    const auto &nb = neighbors[static_cast<std::size_t>(i)];
+                    update_pool.assign(nb.begin(), nb.end());
                 } else {
                     update_pool.resize(static_cast<std::size_t>(active_n));
                     std::iota(update_pool.begin(), update_pool.end(), 0);

@@ -66,27 +66,26 @@ namespace detail {
                                            std::span<const double> ref_point) {
     gacha::detail::require(ref_point.size() == 2,
                            "metrics::hypervolume_2d: ref_point must have size 2");
-    std::vector<pareto::CostVector> bounded;
+    std::vector<std::pair<double, double>> bounded;
     bounded.reserve(front.size());
     for (const auto &p : front) {
         gacha::detail::require(p.size() == 2, "metrics::hypervolume_2d: front points must have size 2");
         if (p[0] < ref_point[0] && p[1] < ref_point[1]) {
-            bounded.push_back(p);
+            bounded.emplace_back(p[0], p[1]);
         }
     }
     if (bounded.empty()) {
         return 0.0;
     }
 
-    auto nd = pareto::filter_nondominated(bounded);
-    // Filter already sorted ascending in f1 (and descending in f2 for non-dominated 2D points).
+    std::ranges::sort(bounded);
     double hv = 0.0;
     double cur_y = ref_point[1];
-    for (std::size_t i = 0; i < nd.size(); ++i) {
-        const double width = ref_point[0] - nd[i][0];
-        const double height = std::max(0.0, cur_y - nd[i][1]);
-        hv += width * height;
-        cur_y = std::min(cur_y, nd[i][1]);
+    for (const auto &[x, y] : bounded) {
+        if (y < cur_y) {
+            hv += (ref_point[0] - x) * (cur_y - y);
+            cur_y = y;
+        }
     }
     return hv;
 }

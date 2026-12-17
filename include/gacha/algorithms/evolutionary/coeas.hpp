@@ -227,27 +227,52 @@ std::vector<COEASIndividual<Genome>> competitive_select_helper(
         return selected;
     }
 
-    while (static_cast<int>(better_or_equal.size()) > target_size) {
-        const int cur_n = static_cast<int>(better_or_equal.size());
-        int most_crowded_idx = 0;
+    const std::size_t n = better_or_equal.size();
+    std::vector<double> dist_mat(n * n, 0.0);
+    std::vector<double> dist_sum(n, 0.0);
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = i + 1; j < n; ++j) {
+            const double d = distance_fn(better_or_equal[i].genome, better_or_equal[j].genome);
+            dist_mat[i * n + j] = d;
+            dist_mat[j * n + i] = d;
+            dist_sum[i] += d;
+            dist_sum[j] += d;
+        }
+    }
+
+    std::vector<bool> alive(n, true);
+    std::size_t alive_count = n;
+    const std::size_t target = static_cast<std::size_t>(target_size);
+    while (alive_count > target) {
+        std::size_t most_crowded_idx = n;
         double min_total_dist = std::numeric_limits<double>::max();
-        for (int i = 0; i < cur_n; ++i) {
-            double total_dist = 0.0;
-            for (int j = 0; j < cur_n; ++j) {
-                if (i != j) {
-                    total_dist += distance_fn(better_or_equal[static_cast<std::size_t>(i)].genome,
-                                              better_or_equal[static_cast<std::size_t>(j)].genome);
-                }
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!alive[i]) {
+                continue;
             }
-            if (total_dist < min_total_dist) {
-                min_total_dist = total_dist;
+            if (most_crowded_idx == n || dist_sum[i] < min_total_dist) {
+                min_total_dist = dist_sum[i];
                 most_crowded_idx = i;
             }
         }
-        better_or_equal.erase(better_or_equal.begin() + most_crowded_idx);
+        alive[most_crowded_idx] = false;
+        --alive_count;
+        const std::size_t row_off = most_crowded_idx * n;
+        for (std::size_t j = 0; j < n; ++j) {
+            if (alive[j]) {
+                dist_sum[j] -= dist_mat[row_off + j];
+            }
+        }
     }
 
-    return better_or_equal;
+    std::vector<COEASIndividual<Genome>> pruned;
+    pruned.reserve(target);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (alive[i]) {
+            pruned.push_back(std::move(better_or_equal[i]));
+        }
+    }
+    return pruned;
 }
 
 } // namespace detail

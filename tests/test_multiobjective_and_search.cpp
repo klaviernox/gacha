@@ -302,6 +302,18 @@ void test_moastar_and_validation() {
     GACHA_CHECK(deep_res.solvable && deep_res.completed && deep_res.solutions.size() == 1);
     GACHA_CHECK(deep_res.solutions[0].objectives == std::vector<double>{25000.0});
     GACHA_CHECK(deep_res.solutions[0].paths[0].size() == 25000);
+
+    // 15x15 open grid with default GridMOAConfig (max_paths_per_group = 16) must not blow up
+    gacha::GridMOAProblem open15;
+    open15.rows = 15;
+    open15.cols = 15;
+    open15.start = {0, 0};
+    open15.goal = {14, 14};
+    open15.passable.assign(15, std::vector<bool>(15, true));
+    auto open15_res = gacha::GridMOAStar::solve(open15);
+    GACHA_CHECK(open15_res.solvable && open15_res.completed && open15_res.solutions.size() == 1);
+    GACHA_CHECK(open15_res.solutions[0].objectives == std::vector<double>{29.0});
+    GACHA_CHECK(open15_res.solutions[0].paths.size() == 16);
 }
 
 } // namespace

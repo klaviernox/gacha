@@ -205,8 +205,10 @@ class CMAES {
 
         std::vector<std::vector<double>> arx(static_cast<std::size_t>(lambda),
                                              std::vector<double>(sn));
-        std::vector<std::vector<double>> arz(static_cast<std::size_t>(lambda),
-                                             std::vector<double>(sn));
+        std::vector<double> z_vec(sn);
+        std::vector<double> y_mat(static_cast<std::size_t>(mu) * sn);
+        std::vector<double> norm_w(static_cast<std::size_t>(mu));
+        std::vector<double> inv_D(sn);
         std::vector<double> scores(static_cast<std::size_t>(lambda));
         std::vector<int> order(static_cast<std::size_t>(lambda));
 
@@ -254,18 +256,19 @@ class CMAES {
             for (int k = 0; k < active_lambda; ++k) {
                 const std::size_t sk = static_cast<std::size_t>(k);
                 for (int d = 0; d < n; ++d) {
-                    arz[sk][static_cast<std::size_t>(d)] = norm_dist(rng);
+                    const std::size_t sd = static_cast<std::size_t>(d);
+                    z_vec[sd] = D[sd] * norm_dist(rng);
                 }
                 for (int i = 0; i < n; ++i) {
                     const std::size_t si = static_cast<std::size_t>(i);
                     double step = 0.0;
                     for (int j = 0; j < n; ++j) {
                         const std::size_t sj = static_cast<std::size_t>(j);
-                        step += B[si * sn + sj] * D[sj] * arz[sk][sj];
+                        step += B[si * sn + sj] * z_vec[sj];
                     }
                     arx[sk][si] = mean[si] + sigma * step;
                 }
-                apply_bounds(arx[sk], space.bounds);
+                detail::apply_bounds_unchecked(arx[sk], space.bounds);
             }
 
             // 2. Evaluate batch (single or parallel/vectorized)
@@ -365,6 +368,19 @@ class CMAES {
             // 5. Adapt covariance matrix C (rank-1 + rank-mu)
             const double delta_hsig = (1.0 - hsig) * cc * (2.0 - cc);
             const double base_decay = 1.0 - c1 - cmu + c1 * delta_hsig;
+            const double inv_sigma = 1.0 / sigma;
+            const double inv_w_sum = 1.0 / active_w_sum;
+
+            for (int k = 0; k < active_mu; ++k) {
+                const std::size_t sk = static_cast<std::size_t>(k);
+                const std::size_t idx = static_cast<std::size_t>(order[sk]);
+                norm_w[sk] = weights[sk] * inv_w_sum;
+                const std::size_t row = sk * sn;
+                for (int d = 0; d < n; ++d) {
+                    const std::size_t sd = static_cast<std::size_t>(d);
+                    y_mat[row + sd] = (arx[idx][sd] - old_mean[sd]) * inv_sigma;
+                }
+            }
 
             for (int i = 0; i < n; ++i) {
                 const std::size_t si = static_cast<std::size_t>(i);
@@ -372,12 +388,9 @@ class CMAES {
                     const std::size_t sj = static_cast<std::size_t>(j);
                     double rank_mu_term = 0.0;
                     for (int k = 0; k < active_mu; ++k) {
-                        const std::size_t idx =
-                            static_cast<std::size_t>(order[static_cast<std::size_t>(k)]);
-                        const double w = weights[static_cast<std::size_t>(k)] / active_w_sum;
-                        const double yi = (arx[idx][si] - old_mean[si]) / sigma;
-                        const double yj = (arx[idx][sj] - old_mean[sj]) / sigma;
-                        rank_mu_term += w * yi * yj;
+                        const std::size_t sk = static_cast<std::size_t>(k);
+                        const std::size_t row = sk * sn;
+                        rank_mu_term += norm_w[sk] * y_mat[row + si] * y_mat[row + sj];
                     }
                     const double cij = base_decay * C[si * sn + sj] + c1 * pc[si] * pc[sj] +
                                        cmu * rank_mu_term;
@@ -395,6 +408,7 @@ class CMAES {
                 for (int i = 0; i < n; ++i) {
                     const std::size_t si = static_cast<std::size_t>(i);
                     D[si] = std::sqrt(std::max(1e-20, eigenvals[si]));
+                    inv_D[si] = 1.0 / D[si];
                 }
                 for (int i = 0; i < n; ++i) {
                     const std::size_t si = static_cast<std::size_t>(i);
@@ -403,7 +417,7 @@ class CMAES {
                         double s = 0.0;
                         for (int k = 0; k < n; ++k) {
                             const std::size_t sk = static_cast<std::size_t>(k);
-                            s += B[si * sn + sk] * (1.0 / D[sk]) * B[sj * sn + sk];
+                            s += B[si * sn + sk] * inv_D[sk] * B[sj * sn + sk];
                         }
                         inv_sqrt_C[si * sn + sj] = s;
                         inv_sqrt_C[sj * sn + si] = s;

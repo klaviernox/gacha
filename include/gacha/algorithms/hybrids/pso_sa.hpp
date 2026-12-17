@@ -20,8 +20,12 @@ namespace gacha {
 
 struct HybridPSOSAConfig {
     PSOConfig pso{};
-    SAConfig sa{};
-    int sa_trigger_patience = 4; // Trigger SA refinement after this many stagnant PSO epochs
+    SAConfig sa = [] {
+        SAConfig cfg;
+        cfg.max_epochs = 200;
+        return cfg;
+    }();
+    int sa_trigger_patience = 4; // Trigger SA refinement every N stagnant PSO epochs (<= 0 disables)
 };
 
 /**
@@ -136,7 +140,9 @@ class HybridPSOSA {
                 }
             }
 
-            if (tracker.stagnation() >= config.sa_trigger_patience && !tracker.budget_exhausted()) {
+            if (config.sa_trigger_patience > 0 && tracker.stagnation() > 0 &&
+                (tracker.stagnation() % config.sa_trigger_patience == 0) &&
+                !tracker.budget_exhausted()) {
                 auto perturb_fn = [&](const std::vector<int> &state, double temp, std::mt19937 &sa_rng) {
                     std::vector<int> next = state;
                     const double flip_prob = std::log2(std::max(0.0, temp) + 1.0) / log_max_temp;

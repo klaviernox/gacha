@@ -212,14 +212,14 @@ void niching_select(std::vector<mo::MOIndividual<Genome>> &combined,
     std::vector<FrontCandidate> fl_candidates;
     fl_candidates.reserve(st_indices.size() - static_cast<std::size_t>(num_accepted));
 
+    pareto::CostVector norm_f(m);
     for (std::size_t i = 0; i < st_indices.size(); ++i) {
-        pareto::CostVector norm_f(m);
         for (std::size_t j = 0; j < m; ++j) {
             norm_f[j] = translated[i][j] / std::max(1e-12, intercepts[j]);
         }
 
         std::size_t best_ref = 0;
-        double best_dist = std::numeric_limits<double>::infinity();
+        double best_dist2 = std::numeric_limits<double>::infinity();
         double f_norm2 = 0.0;
         for (std::size_t j = 0; j < m; ++j) {
             f_norm2 += norm_f[j] * norm_f[j];
@@ -231,9 +231,9 @@ void niching_select(std::vector<mo::MOIndividual<Genome>> &combined,
                 dot += norm_f[j] * ref_dirs[r][j];
             }
             const double proj2 = (dot * dot) / ref_norm2[r];
-            const double perp_dist = std::sqrt(std::max(0.0, f_norm2 - proj2));
-            if (perp_dist < best_dist) {
-                best_dist = perp_dist;
+            const double perp_dist2 = std::max(0.0, f_norm2 - proj2);
+            if (perp_dist2 < best_dist2) {
+                best_dist2 = perp_dist2;
                 best_ref = r;
             }
         }
@@ -242,7 +242,7 @@ void niching_select(std::vector<mo::MOIndividual<Genome>> &combined,
             ++niche_count[best_ref];
         } else {
             const std::size_t cand_id = fl_candidates.size();
-            fl_candidates.push_back({st_indices[i], best_ref, best_dist, false});
+            fl_candidates.push_back({st_indices[i], best_ref, std::sqrt(best_dist2), false});
             ref_to_fl[best_ref].push_back(cand_id);
         }
     }
@@ -449,7 +449,6 @@ class NSGA3 {
             }
         }
 
-        detail::mo::fast_nondominated_sort(population);
         auto front = detail::mo::extract_rank0_front(population);
 
         return MultiObjectiveResult<Genome>{std::move(front),

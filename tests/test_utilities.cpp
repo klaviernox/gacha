@@ -180,6 +180,9 @@ void test_bounds_benchmarks_and_pareto() {
     const std::vector<gacha::pareto::CostVector> square_front{{1.0, 3.0}, {2.0, 2.0}, {3.0, 1.0}};
     const std::vector<double> ref2d{4.0, 4.0};
     GACHA_CHECK(std::abs(gacha::metrics::hypervolume_2d(square_front, ref2d) - 6.0) < 1e-12);
+    const std::vector<gacha::pareto::CostVector> messy_front{
+        {3.0, 1.0}, {2.5, 2.5}, {1.0, 3.0}, {2.0, 2.0}, {2.0, 2.0}, {3.5, 3.5}, {5.0, 0.5}};
+    GACHA_CHECK(std::abs(gacha::metrics::hypervolume_2d(messy_front, ref2d) - 6.0) < 1e-12);
     GACHA_CHECK(std::abs(gacha::metrics::gd(square_front, square_front)) < 1e-12);
     GACHA_CHECK(std::abs(gacha::metrics::igd(square_front, square_front)) < 1e-12);
     GACHA_CHECK(std::abs(gacha::metrics::igd_plus(square_front, square_front)) < 1e-12);
@@ -244,12 +247,16 @@ void test_bounds_benchmarks_and_pareto() {
     GACHA_CHECK(fcmp(infeas_near, infeas_far));
     GACHA_CHECK(gacha::total_violation(std::array{-1.0, 0.5}, std::array{1.0}, 0.25) > 1.2);
 
-    // ParallelBatchEvaluator
+    // ParallelBatchEvaluator (reused pool across multiple batches & varying sizes)
     auto par_eval = gacha::make_parallel_evaluator(
-        [](const std::vector<double> &v) { return gacha::benchmarks::sphere(v); }, 2);
+        [](const std::vector<double> &v) { return gacha::benchmarks::sphere(v); }, 4);
     const std::vector<std::vector<double>> pts_batch{{1.0, 2.0}, {3.0, 4.0}};
     const auto batch_scores = par_eval(std::span<const std::vector<double>>(pts_batch));
     GACHA_CHECK(batch_scores.size() == 2 && batch_scores[0] == 5.0 && batch_scores[1] == 25.0);
+    const std::vector<std::vector<double>> big_batch{
+        {1.0, 0.0}, {2.0, 0.0}, {3.0, 0.0}, {4.0, 0.0}, {5.0, 0.0}, {6.0, 0.0}};
+    const auto big_scores = par_eval(std::span<const std::vector<double>>(big_batch));
+    GACHA_CHECK(big_scores.size() == 6 && big_scores[5] == 36.0);
 
     // ParallelBatchEvaluator must propagate worker exceptions instead of terminating
     auto throwing_eval = gacha::make_parallel_evaluator(
