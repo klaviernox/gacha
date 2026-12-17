@@ -46,7 +46,7 @@ struct GridMOAProblem {
 
 struct GridMOAConfig {
     /// Maximum number of paths reconstructed per Pareto objective vector (0 = all simple paths).
-    int max_paths_per_group = 0;
+    int max_paths_per_group = 16;
     /// Optional cap on A* state expansions (0 = unlimited, guarantees exact Pareto optimality).
     int max_expansions = 0;
 };

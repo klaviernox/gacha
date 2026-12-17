@@ -112,7 +112,9 @@ class LSHADE {
         std::vector<std::vector<double>> archive;
         archive.reserve(static_cast<std::size_t>(std::ceil(config.archive_rate * init_np)));
 
-        std::vector<std::vector<double>> trials;
+        std::vector<std::vector<double>> trials(
+            static_cast<std::size_t>(init_np),
+            std::vector<double>(static_cast<std::size_t>(dimension)));
         std::vector<double> trial_scores;
         std::vector<double> sf_list;
         std::vector<double> scr_list;
@@ -170,9 +172,11 @@ class LSHADE {
                 }
             }
 
-            trials.assign(static_cast<std::size_t>(active_trials),
-                          std::vector<double>(static_cast<std::size_t>(dimension)));
-            f_used.resize(static_cast<std::size_t>(active_trials));
+            const std::size_t active_n = static_cast<std::size_t>(active_trials);
+            if (trials.size() < active_n) {
+                trials.resize(active_n, std::vector<double>(static_cast<std::size_t>(dimension)));
+            }
+            f_used.resize(active_n);
             cr_used.resize(static_cast<std::size_t>(active_trials));
 
             for (int i = 0; i < active_trials; ++i) {
@@ -228,11 +232,12 @@ class LSHADE {
                         trials[si][sd] = pop[si][sd];
                     }
                 }
-                apply_bounds(trials[si], space.bounds);
+                detail::apply_bounds_unchecked(trials[si], space.bounds);
             }
 
-            evaluate_batch(fitness, std::span<const std::vector<double>>(trials), trial_scores,
-                           tracker);
+            evaluate_batch(fitness,
+                           std::span<const std::vector<double>>(trials.data(), active_n),
+                           trial_scores, tracker);
 
             sf_list.clear();
             scr_list.clear();
@@ -252,7 +257,7 @@ class LSHADE {
                             archive.push_back(pop[si]);
                         }
                     }
-                    pop[si] = std::move(trials[si]);
+                    std::swap(pop[si], trials[si]);
                     scores[si] = trial_scores[si];
                     if (scores[si] < best_score) {
                         best_score = scores[si];

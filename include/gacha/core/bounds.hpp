@@ -79,23 +79,19 @@ struct ContinuousBounds {
     }
 };
 
+namespace detail {
+
 /**
- * @brief Enforces @p bounds on a continuous position span, optionally adjusting @p velocity.
+ * @brief Fast-path boundary enforcement assuming @p bounds and @p velocity were already validated.
  */
-inline void apply_bounds(std::span<double> position,
-                         const ContinuousBounds &bounds,
-                         std::span<double> velocity = {}) {
+inline void apply_bounds_unchecked(std::span<double> position,
+                                   const ContinuousBounds &bounds,
+                                   std::span<double> velocity = {}) noexcept {
     if (bounds.mode == BoundaryMode::Unconstrained) {
         return;
     }
     const std::size_t dim = position.size();
-    bounds.validate(dim);
-
     const bool has_velocity = !velocity.empty();
-    if (has_velocity) {
-        detail::require(velocity.size() == dim,
-                        "apply_bounds: velocity dimension must match position");
-    }
 
     if (bounds.mode == BoundaryMode::Clamp) {
         for (std::size_t d = 0; d < dim; ++d) {
@@ -154,6 +150,27 @@ inline void apply_bounds(std::span<double> position,
             velocity[d] = -velocity[d];
         }
     }
+}
+
+} // namespace detail
+
+/**
+ * @brief Enforces @p bounds on a continuous position span, optionally adjusting @p velocity.
+ */
+inline void apply_bounds(std::span<double> position,
+                         const ContinuousBounds &bounds,
+                         std::span<double> velocity = {}) {
+    if (bounds.mode == BoundaryMode::Unconstrained) {
+        return;
+    }
+    const std::size_t dim = position.size();
+    bounds.validate(dim);
+
+    if (!velocity.empty()) {
+        detail::require(velocity.size() == dim,
+                        "apply_bounds: velocity dimension must match position");
+    }
+    detail::apply_bounds_unchecked(position, bounds, velocity);
 }
 
 /**

@@ -237,6 +237,17 @@ int main() {
         GACHA_CHECK(ires.eval_count <= 20);
     }
 
+    // HybridPSOSA default config must not trigger catastrophic ~460k SA evaluations
+    {
+        gacha::HybridPSOSAConfig hcfg;
+        GACHA_CHECK(hcfg.sa.max_epochs == 200);
+        const auto hres = gacha::HybridPSOSA::solve_discrete(
+            4, 0, 1,
+            [](const std::vector<int> &) { return 1.0; }, // flat landscape forces stagnation
+            gacha::concepts::LessComparator{}, hcfg);
+        GACHA_CHECK(hres.eval_count < 5000);
+    }
+
     std::cout << "test_umbrella_and_validation passed!\n";
     return 0;
 }

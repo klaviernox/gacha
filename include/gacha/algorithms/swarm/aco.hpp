@@ -120,6 +120,7 @@ class AntColony {
 
         std::vector<AntSolution> ants(static_cast<std::size_t>(config.population_size));
         std::vector<double> weights(static_cast<std::size_t>(n), 0.0);
+        std::vector<double> trans_w(static_cast<std::size_t>(n) * static_cast<std::size_t>(n), 0.0);
         std::vector<bool> visited(static_cast<std::size_t>(n), false);
         const int elite_ranks = std::max(1, config.population_size / 4);
 
@@ -145,6 +146,14 @@ class AntColony {
             const Score prev_best = best_score;
             int evaluated_ants = 0;
 
+            for (int i = 0; i < n; ++i) {
+                const std::size_t row = static_cast<std::size_t>(i) * static_cast<std::size_t>(n);
+                for (int j = 0; j < n; ++j) {
+                    trans_w[row + static_cast<std::size_t>(j)] =
+                        std::pow(tau[i][j], config.alpha) * eta[i][j];
+                }
+            }
+
             for (int k = 0; k < config.population_size; ++k) {
                 if (tracker.budget_exhausted()) {
                     break;
@@ -160,12 +169,15 @@ class AntColony {
 
                 for (int step = 1; step < n; ++step) {
                     double weight_sum = 0.0;
+                    const std::size_t cur_row =
+                        static_cast<std::size_t>(cur) * static_cast<std::size_t>(n);
                     for (int j = 0; j < n; ++j) {
-                        if (visited[static_cast<std::size_t>(j)]) {
-                            weights[static_cast<std::size_t>(j)] = 0.0;
+                        const std::size_t sj = static_cast<std::size_t>(j);
+                        if (visited[sj]) {
+                            weights[sj] = 0.0;
                         } else {
-                            const double w = std::pow(tau[cur][j], config.alpha) * eta[cur][j];
-                            weights[static_cast<std::size_t>(j)] = w;
+                            const double w = trans_w[cur_row + sj];
+                            weights[sj] = w;
                             weight_sum += w;
                         }
                     }

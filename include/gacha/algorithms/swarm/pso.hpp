@@ -119,7 +119,9 @@ OptimizationResult<std::vector<Coord>, Score> run_pso_core(int dimension,
         const Score prev_best = g_best;
 
         const std::size_t max_batch = tracker.remaining_budget(particles.size());
-        batch_pos.resize(max_batch);
+        if constexpr (concepts::BatchEvaluator<EvalFn, std::vector<Coord>>) {
+            batch_pos.resize(max_batch);
+        }
 
         for (std::size_t i = 0; i < max_batch; ++i) {
             auto &p = particles[i];
@@ -142,17 +144,31 @@ OptimizationResult<std::vector<Coord>, Score> run_pso_core(int dimension,
                 }
             }
             repair_particle(p.pos, p.vel);
-            batch_pos[i] = p.pos;
-        }
-        evaluate_batch(evaluate, std::span<const std::vector<Coord>>(batch_pos), batch_scores, tracker);
-        for (std::size_t i = 0; i < max_batch; ++i) {
-            if (is_better(batch_scores[i], particles[i].p_best)) {
-                particles[i].p_best = batch_scores[i];
-                particles[i].p_best_pos = particles[i].pos;
+            if constexpr (concepts::BatchEvaluator<EvalFn, std::vector<Coord>>) {
+                batch_pos[i] = p.pos;
+            } else {
+                const Score sc = tracker.evaluate(evaluate, p.pos);
+                if (is_better(sc, p.p_best)) {
+                    p.p_best = sc;
+                    p.p_best_pos = p.pos;
+                }
+                if (is_better(sc, g_best)) {
+                    g_best = sc;
+                    g_best_pos = p.pos;
+                }
             }
-            if (is_better(batch_scores[i], g_best)) {
-                g_best = batch_scores[i];
-                g_best_pos = particles[i].pos;
+        }
+        if constexpr (concepts::BatchEvaluator<EvalFn, std::vector<Coord>>) {
+            evaluate_batch(evaluate, std::span<const std::vector<Coord>>(batch_pos), batch_scores, tracker);
+            for (std::size_t i = 0; i < max_batch; ++i) {
+                if (is_better(batch_scores[i], particles[i].p_best)) {
+                    particles[i].p_best = batch_scores[i];
+                    particles[i].p_best_pos = particles[i].pos;
+                }
+                if (is_better(batch_scores[i], g_best)) {
+                    g_best = batch_scores[i];
+                    g_best_pos = particles[i].pos;
+                }
             }
         }
 

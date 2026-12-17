@@ -105,8 +105,9 @@ class DifferentialEvolution {
             return idx;
         };
 
-        std::vector<std::vector<double>> trials;
-        trials.reserve(static_cast<std::size_t>(config.population_size));
+        std::vector<std::vector<double>> trials(
+            static_cast<std::size_t>(config.population_size),
+            std::vector<double>(static_cast<std::size_t>(dimension)));
         std::vector<double> trial_scores;
         int total_epochs = 0;
         std::vector<double> history;
@@ -129,7 +130,6 @@ class DifferentialEvolution {
                     ? std::min<std::size_t>(static_cast<std::size_t>(config.population_size),
                                             config.max_evals - tracker.eval_count())
                     : static_cast<std::size_t>(config.population_size);
-            trials.resize(max_batch, std::vector<double>(static_cast<std::size_t>(dimension)));
 
             for (std::size_t si = 0; si < max_batch; ++si) {
                 const int i = static_cast<int>(si);
@@ -158,10 +158,12 @@ class DifferentialEvolution {
                         trials[si][sd] = pop[si][sd];
                     }
                 }
-                apply_bounds(trials[si], space.bounds);
+                detail::apply_bounds_unchecked(trials[si], space.bounds);
             }
 
-            evaluate_batch(fitness, std::span<const std::vector<double>>(trials), trial_scores, tracker);
+            evaluate_batch(fitness,
+                           std::span<const std::vector<double>>(trials.data(), max_batch),
+                           trial_scores, tracker);
 
             for (std::size_t si = 0; si < max_batch; ++si) {
                 if (trial_scores[si] <= scores[si]) {

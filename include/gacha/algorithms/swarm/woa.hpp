@@ -73,7 +73,10 @@ bool step_woa_swarm(std::vector<WhaleAgent<Coord, Score>> &whales,
         return false;
     }
 
-    std::vector<std::vector<Coord>> batch_pos(max_batch);
+    std::vector<std::vector<Coord>> batch_pos;
+    if constexpr (concepts::BatchEvaluator<EvalFn, std::vector<Coord>>) {
+        batch_pos.resize(max_batch);
+    }
     for (std::size_t si = 0; si < max_batch; ++si) {
         const int i = static_cast<int>(si);
         auto &w = whales[si];
@@ -128,13 +131,21 @@ bool step_woa_swarm(std::vector<WhaleAgent<Coord, Score>> &whales,
         }
 
         repair(w.pos);
-        batch_pos[si] = w.pos;
+        if constexpr (concepts::BatchEvaluator<EvalFn, std::vector<Coord>>) {
+            batch_pos[si] = w.pos;
+        } else {
+            w.score = tracker.evaluate(evaluate, w.pos);
+        }
     }
 
-    std::vector<Score> batch_scores;
-    evaluate_batch(evaluate, std::span<const std::vector<Coord>>(batch_pos), batch_scores, tracker);
+    if constexpr (concepts::BatchEvaluator<EvalFn, std::vector<Coord>>) {
+        std::vector<Score> batch_scores;
+        evaluate_batch(evaluate, std::span<const std::vector<Coord>>(batch_pos), batch_scores, tracker);
+        for (std::size_t si = 0; si < max_batch; ++si) {
+            whales[si].score = batch_scores[si];
+        }
+    }
     for (std::size_t si = 0; si < max_batch; ++si) {
-        whales[si].score = batch_scores[si];
         if (is_better(whales[si].score, best.score)) {
             best = whales[si];
             improved = true;

@@ -51,17 +51,19 @@ inline std::vector<std::vector<int>> fast_nondominated_sort(
 
     for (int p = 0; p < n; ++p) {
         const std::size_t sp = static_cast<std::size_t>(p);
-        for (int q = 0; q < n; ++q) {
-            if (p == q) {
-                continue;
-            }
+        for (int q = p + 1; q < n; ++q) {
             const std::size_t sq = static_cast<std::size_t>(q);
             if (dominates(pop[sp], pop[sq])) {
                 dominated_list[sp].push_back(q);
+                ++dom_count[sq];
             } else if (dominates(pop[sq], pop[sp])) {
+                dominated_list[sq].push_back(p);
                 ++dom_count[sp];
             }
         }
+    }
+    for (int p = 0; p < n; ++p) {
+        const std::size_t sp = static_cast<std::size_t>(p);
         if (dom_count[sp] == 0) {
             pop[sp].rank = 0;
             fronts[0].push_back(p);
