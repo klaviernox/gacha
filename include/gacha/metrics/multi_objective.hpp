@@ -104,6 +104,7 @@ namespace detail {
     if (m == 2) {
         return hypervolume_2d(front, ref_point);
     }
+    gacha::detail::require(mc_samples > 0, "metrics::hypervolume: mc_samples must be > 0");
 
     std::vector<pareto::CostVector> bounded;
     bounded.reserve(front.size());
@@ -179,7 +180,7 @@ namespace detail {
         }
         sum_sq += min_d * min_d;
     }
-    return std::sqrt(sum_sq) / static_cast<double>(front.size());
+    return std::sqrt(sum_sq / static_cast<double>(front.size()));
 }
 
 /**
@@ -259,6 +260,12 @@ namespace detail {
                                    std::span<const pareto::CostVector> reference_front) {
     gacha::detail::require(front.size() >= 2 && reference_front.size() >= 2,
                            "metrics::spread: fronts must contain at least 2 points");
+    for (const auto &p : front) {
+        gacha::detail::require(p.size() == 2, "metrics::spread: only 2D fronts are supported");
+    }
+    for (const auto &p : reference_front) {
+        gacha::detail::require(p.size() == 2, "metrics::spread: only 2D reference fronts are supported");
+    }
     auto nd = pareto::filter_nondominated(front);
     auto ref = pareto::filter_nondominated(reference_front);
     if (nd.size() < 2) {

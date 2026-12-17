@@ -139,6 +139,104 @@ int main() {
             2, -5.0, 5.0, gacha::benchmarks::sphere, sa_cfg));
     }
 
+    // cooling::Quick must follow T0 / (iter + 1), not factorial T0 / (iter + 1)!
+    {
+        const auto quick = gacha::cooling::quick();
+        double temp = 3000.0;
+        for (int iter = 1; iter <= 100; ++iter) {
+            temp = quick(temp, iter);
+        }
+        GACHA_CHECK(std::abs(temp - 3000.0 / 101.0) < 1e-9);
+    }
+
+    // NSGA2 crowding distance must stay finite/non-NaN even when an objective returns +inf
+    {
+        int eval_idx = 0;
+        auto inf_mo_eval = [&](const std::vector<double> &x) -> std::vector<double> {
+            ++eval_idx;
+            if (eval_idx % 5 == 0) {
+                return {std::numeric_limits<double>::infinity(), 1.0};
+            }
+            return {x[0], 1.0 - x[0]};
+        };
+        gacha::NSGA2Config cfg;
+        cfg.population_size = 8;
+        cfg.max_epochs = 4;
+        const auto res = gacha::NSGA2::solve_continuous(2, unit_bounds, inf_mo_eval, cfg);
+        GACHA_CHECK(!res.pareto_front.empty());
+        for (const auto &sol : res.pareto_front) {
+            GACHA_CHECK(!std::isnan(sol.crowding_distance));
+        }
+    }
+
+    // TabuSearch::solve_discrete must prevent immediate 2-step oscillation (v -> v+1 -> v)
+    {
+        // Local trap at x=5 (cost 1), barrier at x=6 (cost 2), x=7 (cost 3), global min at x=8 (cost 0)
+        const std::array<double, 10> landscape{10.0, 9.0, 8.0, 7.0, 6.0, 1.0, 2.0, 3.0, 0.0, 5.0};
+        gacha::TabuConfig tcfg;
+        tcfg.max_epochs = 20;
+        tcfg.patience = 0;
+        tcfg.tabu_tenure = 5;
+        std::vector<int> visited;
+        const auto tres = gacha::TabuSearch::solve_discrete(
+            1, 0, 9,
+            [&](const std::vector<int> &x) { return landscape[static_cast<std::size_t>(x[0])]; },
+            gacha::concepts::LessComparator{}, tcfg,
+            [&](const gacha::EpochSnapshot<std::vector<int>, double> &ev) {
+                if (!ev.population.empty()) {
+                    visited.push_back(ev.population[0][0]);
+                }
+            });
+        GACHA_CHECK(tres.best_score == 0.0 && tres.best_solution[0] == 8);
+        for (std::size_t i = 2; i < visited.size(); ++i) {
+            if (visited[i - 1] > 0 && visited[i - 1] < 9) {
+                GACHA_CHECK(!(visited[i] == visited[i - 2] && visited[i] != visited[i - 1]));
+            }
+        }
+    }
+
+    // LSHADE: max_evals budget respected during init & negative archive_rate rejected
+    {
+        gacha::LSHADEConfig lcfg;
+        lcfg.max_epochs = 50;
+        lcfg.max_evals = 10;
+        const auto lres = gacha::LSHADE::solve_continuous(
+            5, gacha::ContinuousBounds::clamp(-5.0, 5.0), gacha::benchmarks::sphere, lcfg);
+        GACHA_CHECK(lres.eval_count <= 10);
+
+        lcfg.archive_rate = -0.5;
+        GACHA_EXPECT_INVALID((void)gacha::LSHADE::solve_continuous(
+            5, gacha::ContinuousBounds::clamp(-5.0, 5.0), gacha::benchmarks::sphere, lcfg));
+    }
+
+    // ContinuousSpace: scalar clamp bounds must govern SBX / Polynomial Mutation, not init box
+    {
+        const gacha::encoding::ContinuousSpace sp{
+            2, -1.0, 1.0, gacha::ContinuousBounds::clamp(-10.0, 10.0)};
+        GACHA_CHECK(sp.bound_low_at(0) == -10.0 && sp.bound_high_at(0) == 10.0);
+        std::mt19937 rng(7);
+        const std::vector<double> p1{5.0, -5.0};
+        const std::vector<double> p2{8.0, -8.0};
+        const auto child = gacha::encoding::sbx_crossover(p1, p2, sp, 15.0, rng);
+        GACHA_CHECK(child[0] > 1.0 && child[1] < -1.0);
+    }
+
+    // ILS: does not overrun max_evals on local_search return
+    {
+        gacha::ILSConfig icfg;
+        icfg.max_epochs = 20;
+        icfg.max_evals = 20;
+        const auto ires = gacha::IteratedLocalSearch::solve_discrete(
+            4, 0, 3,
+            [](const std::vector<int> &x) {
+                int s = 0;
+                for (int v : x) s += v * v;
+                return static_cast<double>(s);
+            },
+            gacha::concepts::LessComparator{}, icfg);
+        GACHA_CHECK(ires.eval_count <= 20);
+    }
+
     std::cout << "test_umbrella_and_validation passed!\n";
     return 0;
 }

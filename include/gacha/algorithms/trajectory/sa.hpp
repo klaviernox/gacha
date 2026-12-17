@@ -43,7 +43,8 @@ struct Inverse {
 
 struct Quick {
     constexpr double operator()(double temp, int iter) const noexcept {
-        return temp / static_cast<double>(iter + 1);
+        const int k = (iter < 1) ? 1 : iter;
+        return temp * static_cast<double>(k) / static_cast<double>(k + 1);
     }
 };
 

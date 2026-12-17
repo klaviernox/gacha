@@ -137,6 +137,23 @@ void test_bounds_benchmarks_and_pareto() {
     GACHA_CHECK(!gacha::pareto::strictly_dominates(a, a));
     GACHA_CHECK(gacha::pareto::weakly_dominates(a, a));
     GACHA_CHECK(!gacha::pareto::strictly_dominates(a, c));
+    const double qnan = std::numeric_limits<double>::quiet_NaN();
+    GACHA_CHECK(!gacha::pareto::strictly_dominates(std::array{qnan, 0.0}, std::array{1.0, 1.0}));
+    GACHA_CHECK(!gacha::pareto::strictly_dominates(std::array{0.0, 0.0}, std::array{qnan, 1.0}));
+    GACHA_CHECK(std::isinf(gacha::total_violation(std::array{qnan})));
+    GACHA_CHECK(std::isinf(gacha::total_violation({}, std::array{qnan})));
+    {
+        std::vector<double> nan_p{qnan, 0.5};
+        std::vector<double> nan_v{2.0, 1.0};
+        gacha::apply_bounds(nan_p, gacha::ContinuousBounds::clamp(-1.0, 3.0), &nan_v);
+        GACHA_CHECK(std::isfinite(nan_p[0]) && nan_p[0] >= -1.0 && nan_p[0] <= 3.0 &&
+                    nan_v[0] == 0.0);
+        nan_p[0] = qnan;
+        nan_v[0] = -3.0;
+        gacha::apply_bounds(nan_p, gacha::ContinuousBounds::reflect(-1.0, 3.0), &nan_v);
+        GACHA_CHECK(std::isfinite(nan_p[0]) && nan_p[0] >= -1.0 && nan_p[0] <= 3.0 &&
+                    nan_v[0] == 0.0);
+    }
     const std::vector<gacha::pareto::CostVector> pts{a, b, c, a};
     auto front = gacha::pareto::filter_nondominated(pts);
     GACHA_CHECK(front.size() == 2 && front[0] == a && front[1] == c);
@@ -172,6 +189,28 @@ void test_bounds_benchmarks_and_pareto() {
     const std::vector<gacha::pareto::CostVector> front3d{{1.0, 1.0, 1.0}};
     const double hv3d = gacha::metrics::hypervolume(front3d, std::array{2.0, 2.0, 2.0}, 10000, 7);
     GACHA_CHECK(std::abs(hv3d - 1.0) < 1e-9);
+    GACHA_EXPECT_INVALID(
+        (void)gacha::metrics::hypervolume(front3d, std::array{2.0, 2.0, 2.0}, 0, 7));
+
+    // GD must be RMS: sqrt(sum(d^2) / N), not sqrt(sum(d^2)) / N
+    const std::vector<gacha::pareto::CostVector> shifted_front{
+        {1.0, 1.0}, {1.0, 1.0}, {1.0, 1.0}, {1.0, 1.0}};
+    const std::vector<gacha::pareto::CostVector> origin_ref{{0.0, 1.0}};
+    GACHA_CHECK(std::abs(gacha::metrics::gd(shifted_front, origin_ref) - 1.0) < 1e-12);
+
+    // Spread only supports 2D fronts
+    const std::vector<gacha::pareto::CostVector> f3d_pair{{1.0, 2.0, 3.0}, {3.0, 2.0, 1.0}};
+    GACHA_EXPECT_INVALID((void)gacha::metrics::spread(f3d_pair, f3d_pair));
+
+    // Mann-Whitney U outcome must follow U-statistic direction even with tied medians + outlier
+    const std::vector<double> mwu_a{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1000.0};
+    const std::vector<double> mwu_b{0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+    const auto mwu_res = gacha::metrics::mann_whitney_u(mwu_a, mwu_b, 0.1, false);
+    GACHA_CHECK(mwu_res.outcome >= 0);
+    const std::vector<double> mwu_a2{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1000.0};
+    const std::vector<double> mwu_b2{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+    const auto mwu_res2 = gacha::metrics::mann_whitney_u(mwu_a2, mwu_b2, 0.05, false);
+    GACHA_CHECK(mwu_res2.outcome == 1);
 
     // Single-objective metrics
     std::vector<gacha::OptimizationResult<std::vector<int>, double>> mock_runs(3);
@@ -189,6 +228,9 @@ void test_bounds_benchmarks_and_pareto() {
     GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence(std::array{4.0, 2.0, 0.0}) - 2.0) < 1e-12);
     GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence_nfe(
                              std::array{4.0, 2.0}, std::array<std::size_t, 2>{50, 100}, 100) -
+                         4.0) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::metrics::area_over_convergence_nfe(
+                             std::array{4.0, 2.0, 0.0}, std::array<std::size_t, 3>{0, 50, 100}, 100) -
                          3.0) < 1e-12);
 
     // Deb's FeasibilityComparator & ConstrainedScore

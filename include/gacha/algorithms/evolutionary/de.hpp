@@ -71,7 +71,7 @@ class DifferentialEvolution {
         std::vector<double> scores(static_cast<std::size_t>(config.population_size),
                                    std::numeric_limits<double>::max());
 
-        double best_value = std::numeric_limits<double>::max();
+        double best_value = std::numeric_limits<double>::infinity();
         std::vector<double> best_pos(static_cast<std::size_t>(dimension), 0.0);
 
         for (int i = 0; i < config.population_size; ++i) {
@@ -90,7 +90,7 @@ class DifferentialEvolution {
                            tracker);
             for (std::size_t idx = 0; idx < budget_cap; ++idx) {
                 scores[idx] = init_scores[idx];
-                if (scores[idx] < best_value) {
+                if (idx == 0 || scores[idx] < best_value) {
                     best_value = scores[idx];
                     best_pos = pop[idx];
                 }
@@ -100,7 +100,7 @@ class DifferentialEvolution {
         auto pick_distinct = [&](int exclude1, int exclude2, int exclude3) {
             int idx = pop_dist(rng);
             while (idx == exclude1 || idx == exclude2 || idx == exclude3) {
-                idx = (idx + 1) % config.population_size;
+                idx = pop_dist(rng);
             }
             return idx;
         };

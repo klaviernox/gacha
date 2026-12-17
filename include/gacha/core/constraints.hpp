@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <compare>
+#include <limits>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -73,11 +74,17 @@ struct FeasibilityComparator {
                                             double eq_tol = 1e-6) {
     double v = 0.0;
     for (double g : ineq_g) {
+        if (!std::isfinite(g)) {
+            return std::numeric_limits<double>::infinity();
+        }
         if (g > 0.0) {
             v += g;
         }
     }
     for (double h : eq_h) {
+        if (!std::isfinite(h)) {
+            return std::numeric_limits<double>::infinity();
+        }
         const double abs_h = std::abs(h);
         if (abs_h > eq_tol) {
             v += (abs_h - eq_tol);

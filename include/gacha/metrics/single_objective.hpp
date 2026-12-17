@@ -150,21 +150,21 @@ template <std::ranges::sized_range Range>
 
     double area = 0.0;
     std::size_t prev_eval = 0;
+    double held_gap = std::max(0.0, history[0] - target_best);
 
     for (std::size_t i = 0; i < history.size(); ++i) {
         const std::size_t cur_eval = std::min(history_evals[i], budget);
-        const double gap = std::max(0.0, history[i] - target_best);
         if (cur_eval > prev_eval) {
-            area += gap * static_cast<double>(cur_eval - prev_eval);
+            area += held_gap * static_cast<double>(cur_eval - prev_eval);
             prev_eval = cur_eval;
         }
+        held_gap = std::max(0.0, history[i] - target_best);
         if (cur_eval >= budget) {
             break;
         }
     }
     if (prev_eval < budget) {
-        const double last_gap = std::max(0.0, history.back() - target_best);
-        area += last_gap * static_cast<double>(budget - prev_eval);
+        area += held_gap * static_cast<double>(budget - prev_eval);
     }
     return area / static_cast<double>(budget);
 }

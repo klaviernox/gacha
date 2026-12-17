@@ -101,7 +101,12 @@ inline void apply_bounds(std::span<double> position,
         for (std::size_t d = 0; d < dim; ++d) {
             const double lo = bounds.low_at(d);
             const double hi = bounds.high_at(d);
-            if (position[d] < lo) {
+            if (!std::isfinite(position[d])) {
+                position[d] = lo + 0.5 * (hi - lo);
+                if (has_velocity) {
+                    velocity[d] = 0.0;
+                }
+            } else if (position[d] < lo) {
                 position[d] = lo;
                 if (has_velocity && velocity[d] < 0.0) {
                     velocity[d] = 0.0;
@@ -129,6 +134,13 @@ inline void apply_bounds(std::span<double> position,
             continue;
         }
         double x = position[d];
+        if (!std::isfinite(x)) {
+            position[d] = lo + 0.5 * span;
+            if (has_velocity) {
+                velocity[d] = 0.0;
+            }
+            continue;
+        }
         if (x >= lo && x <= hi) {
             continue;
         }

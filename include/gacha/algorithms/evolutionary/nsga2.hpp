@@ -64,8 +64,15 @@ void assign_crowding_distance(std::vector<mo::MOIndividual<Genome>> &pop,
 
     for (std::size_t m = 0; m < num_obj; ++m) {
         std::sort(sorted.begin(), sorted.end(), [&](int a, int b) {
-            return pop[static_cast<std::size_t>(a)].objectives[m] <
-                   pop[static_cast<std::size_t>(b)].objectives[m];
+            const double va = pop[static_cast<std::size_t>(a)].objectives[m];
+            const double vb = pop[static_cast<std::size_t>(b)].objectives[m];
+            if (std::isnan(va)) {
+                return false;
+            }
+            if (std::isnan(vb)) {
+                return true;
+            }
+            return va < vb;
         });
 
         pop[static_cast<std::size_t>(sorted.front())].crowding =
@@ -76,17 +83,19 @@ void assign_crowding_distance(std::vector<mo::MOIndividual<Genome>> &pop,
         const double obj_min = pop[static_cast<std::size_t>(sorted.front())].objectives[m];
         const double obj_max = pop[static_cast<std::size_t>(sorted.back())].objectives[m];
         const double span = obj_max - obj_min;
-        if (span <= 1e-12) {
+        if (!std::isfinite(span) || span <= 1e-12) {
             continue;
         }
 
         for (int k = 1; k < l - 1; ++k) {
             auto &cur = pop[static_cast<std::size_t>(sorted[static_cast<std::size_t>(k)])];
             if (std::isfinite(cur.crowding)) {
-                cur.crowding +=
-                    (pop[static_cast<std::size_t>(sorted[static_cast<std::size_t>(k + 1)])].objectives[m] -
-                     pop[static_cast<std::size_t>(sorted[static_cast<std::size_t>(k - 1)])].objectives[m]) /
-                    span;
+                const double delta =
+                    pop[static_cast<std::size_t>(sorted[static_cast<std::size_t>(k + 1)])].objectives[m] -
+                    pop[static_cast<std::size_t>(sorted[static_cast<std::size_t>(k - 1)])].objectives[m];
+                if (std::isfinite(delta)) {
+                    cur.crowding += delta / span;
+                }
             }
         }
     }
