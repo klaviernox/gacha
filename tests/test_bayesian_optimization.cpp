@@ -211,6 +211,45 @@ void test_bo_stopping_and_validation() {
     GACHA_CHECK(!expected_err.has_value());
 }
 
+void test_policy_functors_and_custom_acquisition() {
+    static_assert(gacha::concepts::StationaryKernel<gacha::kernel::RBF>);
+    static_assert(gacha::concepts::StationaryKernel<gacha::kernel::Matern32>);
+    static_assert(gacha::concepts::StationaryKernel<gacha::kernel::Matern52>);
+    static_assert(gacha::concepts::AcquisitionFunction<gacha::acquisition::EI>);
+    static_assert(gacha::concepts::AcquisitionFunction<gacha::acquisition::UCB>);
+    static_assert(gacha::concepts::AcquisitionFunction<gacha::acquisition::PI>);
+
+    // Kernel functors at r^2 = 0 equal signal_variance and decay with distance.
+    GACHA_CHECK(std::abs(gacha::kernel::rbf()(0.0, 2.5) - 2.5) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::kernel::matern32()(0.0, 2.5) - 2.5) < 1e-12);
+    GACHA_CHECK(std::abs(gacha::kernel::matern52()(0.0, 2.5) - 2.5) < 1e-12);
+    GACHA_CHECK(gacha::kernel::matern52()(1.0, 1.0) < 1.0);
+
+    // Built-in acquisition functor must match BOConfig::acquisition bit-for-bit.
+    gacha::BOConfig cfg;
+    cfg.acquisition = gacha::AcquisitionType::UCB;
+    cfg.kappa = 1.75;
+    cfg.init_samples = 5;
+    cfg.max_epochs = 10;
+    cfg.seed = 314;
+
+    const auto r_enum = gacha::BayesianOptimization::solve_continuous(
+        2, -2.0, 2.0, gacha::benchmarks::sphere, cfg);
+    const auto r_policy = gacha::BayesianOptimization::solve_continuous(
+        2, -2.0, 2.0, gacha::benchmarks::sphere, gacha::acquisition::ucb(1.75), cfg);
+    GACHA_CHECK(r_enum.best_score == r_policy.best_score);
+    GACHA_CHECK(r_enum.best_solution == r_policy.best_solution);
+
+    // Custom user acquisition lambda (e.g., optimistic mean - 1.5 * std negated)
+    auto custom_acq = [](const gacha::GPPrediction &pred, double) {
+        return 1.5 * pred.std_dev() - pred.mean;
+    };
+    const auto bounds = gacha::ContinuousBounds::clamp(-2.0, 2.0);
+    const auto r_custom = gacha::BayesianOptimization::solve_continuous(
+        2, bounds, gacha::benchmarks::sphere, custom_acq, cfg);
+    GACHA_CHECK(r_custom.best_score < 0.5);
+}
+
 } // namespace
 
 int main() {
@@ -219,6 +258,7 @@ int main() {
     test_bo_2d_heterogeneous_bounds_and_observer();
     test_bo_acquisitions_inits_and_determinism();
     test_bo_stopping_and_validation();
+    test_policy_functors_and_custom_acquisition();
     std::cout << "test_bayesian_optimization passed.\n";
     return 0;
 }

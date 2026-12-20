@@ -75,7 +75,87 @@ concept MCTSModel = requires(const Model &m, const State &s) {
     requires(MCTSHasScalarEval<Model, State> || MCTSHasPerspectiveEval<Model, State>);
 };
 
+/**
+ * @brief Child-selection scoring policy for MCTS tree descent:
+ *        `(q_value, child_visits, parent_visits, prior) -> score`.
+ */
+template <typename Fn>
+concept MCTSChildScorer =
+    std::invocable<const Fn &, double, std::size_t, std::size_t, double> &&
+    std::convertible_to<std::invoke_result_t<const Fn &, double, std::size_t, std::size_t, double>,
+                        double>;
+
 } // namespace concepts
+
+namespace mcts_policy {
+
+/**
+ * @brief Upper Confidence Bound for Trees (UCT) child-selection policy.
+ */
+struct UCT {
+    static constexpr bool eager_expansion = false;
+    double exploration_c = 1.4142135623730951;
+
+    [[nodiscard]] double prepare_parent(std::size_t parent_visits) const noexcept {
+        return std::log(static_cast<double>(std::max<std::size_t>(1, parent_visits)));
+    }
+
+    [[nodiscard]] double score_prepared(double log_parent_n,
+                                        double q_value,
+                                        std::size_t child_visits,
+                                        double) const noexcept {
+        if (child_visits == 0) {
+            return std::numeric_limits<double>::infinity();
+        }
+        return q_value + exploration_c * std::sqrt(log_parent_n / static_cast<double>(child_visits));
+    }
+
+    [[nodiscard]] double operator()(double q_value,
+                                    std::size_t child_visits,
+                                    std::size_t parent_visits,
+                                    double prior) const noexcept {
+        return score_prepared(prepare_parent(parent_visits), q_value, child_visits, prior);
+    }
+};
+
+/**
+ * @brief Predictor + UCT (PUCT) child-selection policy using prior probabilities and FPU.
+ */
+struct PUCT {
+    static constexpr bool eager_expansion = true;
+    double exploration_c = 1.4142135623730951;
+    double fpu_value = 0.0;
+
+    [[nodiscard]] double prepare_parent(std::size_t parent_visits) const noexcept {
+        return std::sqrt(static_cast<double>(std::max<std::size_t>(1, parent_visits)));
+    }
+
+    [[nodiscard]] double score_prepared(double sqrt_parent_n,
+                                        double q_value,
+                                        std::size_t child_visits,
+                                        double prior) const noexcept {
+        const double q = (child_visits > 0) ? q_value : fpu_value;
+        return q + exploration_c * prior * (sqrt_parent_n / (1.0 + static_cast<double>(child_visits)));
+    }
+
+    [[nodiscard]] double operator()(double q_value,
+                                    std::size_t child_visits,
+                                    std::size_t parent_visits,
+                                    double prior) const noexcept {
+        return score_prepared(prepare_parent(parent_visits), q_value, child_visits, prior);
+    }
+};
+
+[[nodiscard]] constexpr UCT uct(double exploration_c = 1.4142135623730951) noexcept {
+    return {exploration_c};
+}
+
+[[nodiscard]] constexpr PUCT puct(double exploration_c = 1.4142135623730951,
+                                  double fpu_value = 0.0) noexcept {
+    return {exploration_c, fpu_value};
+}
+
+} // namespace mcts_policy
 
 enum class MCTSMode {
     SinglePlayer,
@@ -253,10 +333,32 @@ template <typename Model, typename State, typename Action>
 
 /**
  * @brief General-purpose Monte Carlo Tree Search (MCTS) supporting UCT/PUCT selection,
+ *        custom child-scoring policies (`mcts_policy::uct()`, `mcts_policy::puct()`, or lambdas),
  *        single-player optimization, and two-player zero-sum games.
  */
 class MCTS {
   public:
+    /**
+     * @brief Runs MCTS with a compile-time child-selection scoring policy functor.
+     */
+    template <typename State, typename Model, typename ScorerFn, typename ObserverFn = NoopObserver>
+        requires concepts::MCTSModel<Model, State> &&
+                 concepts::MCTSChildScorer<ScorerFn> &&
+                 concepts::EpochObserver<ObserverFn,
+                                         MCTSSnapshot<concepts::MCTSActionOf<Model, State>>>
+    static MCTSResult<concepts::MCTSActionOf<Model, State>, State> search(
+        const State &root_state,
+        const Model &model,
+        ScorerFn &&scorer,
+        const MCTSConfig &config = {},
+        ObserverFn &&observer = {}) {
+        return search_impl(root_state, model, std::forward<ScorerFn>(scorer), config,
+                           std::forward<ObserverFn>(observer));
+    }
+
+    /**
+     * @brief Runs MCTS using `config.selection` (`UCT` or `PUCT`), dispatched once at entry.
+     */
     template <typename State, typename Model, typename ObserverFn = NoopObserver>
         requires concepts::MCTSModel<Model, State> &&
                  concepts::EpochObserver<ObserverFn,
@@ -266,6 +368,35 @@ class MCTS {
         const Model &model,
         const MCTSConfig &config = {},
         ObserverFn &&observer = {}) {
+        if (config.selection == MCTSSelectionPolicy::PUCT) {
+            return search_impl(root_state, model,
+                               mcts_policy::puct(config.exploration_c, config.fpu_value), config,
+                               std::forward<ObserverFn>(observer));
+        }
+        return search_impl(root_state, model, mcts_policy::uct(config.exploration_c), config,
+                           std::forward<ObserverFn>(observer));
+    }
+
+  private:
+    template <typename ScorerFn>
+    static constexpr bool has_prepared_scorer_v =
+        requires(const ScorerFn &s, std::size_t n, double q, double p) {
+            { s.prepare_parent(n) };
+            { s.score_prepared(s.prepare_parent(n), q, n, p) } -> std::convertible_to<double>;
+        };
+
+    template <typename ScorerFn>
+    static constexpr bool has_eager_trait_v = requires {
+        { std::decay_t<ScorerFn>::eager_expansion } -> std::convertible_to<bool>;
+    };
+
+    template <typename State, typename Model, typename ScorerFn, typename ObserverFn>
+    static MCTSResult<concepts::MCTSActionOf<Model, State>, State> search_impl(
+        const State &root_state,
+        const Model &model,
+        const ScorerFn &scorer,
+        const MCTSConfig &config,
+        ObserverFn &&observer) {
         using Action = concepts::MCTSActionOf<Model, State>;
 
         detail::mcts::validate_config(config);
@@ -275,6 +406,14 @@ class MCTS {
             detail::require(config.mode == MCTSMode::TwoPlayerZeroSum,
                             "MCTS: SinglePlayer mode requires model.evaluate(state)");
         }
+
+        const bool use_eager_expansion = [&]() noexcept -> bool {
+            if constexpr (has_eager_trait_v<ScorerFn>) {
+                return std::decay_t<ScorerFn>::eager_expansion;
+            } else {
+                return config.selection == MCTSSelectionPolicy::PUCT;
+            }
+        }();
 
         struct Node {
             State state;
@@ -310,7 +449,7 @@ class MCTS {
             node.depth = depth;
             node.terminal = static_cast<bool>(model.is_terminal(node.state));
             node.prior = prior_prob;
-            if (!node.terminal && config.selection == MCTSSelectionPolicy::UCT) {
+            if (!node.terminal && !use_eager_expansion) {
                 node.untried_actions =
                     detail::mcts::collect_actions<Model, State, Action>(model, node.state);
                 if (node.untried_actions.empty()) {
@@ -336,7 +475,7 @@ class MCTS {
             result.stop_reason = StopReason::ConditionMet;
             return result;
         }
-        if (config.selection == MCTSSelectionPolicy::PUCT) {
+        if (use_eager_expansion) {
             auto root_actions =
                 detail::mcts::collect_actions<Model, State, Action>(model, nodes[root_idx].state);
             if (root_actions.empty()) {
@@ -383,36 +522,39 @@ class MCTS {
 
         auto select_child = [&](std::size_t idx) -> std::size_t {
             const auto &parent = nodes[idx];
-            const double parent_n = static_cast<double>(std::max<std::size_t>(1, parent.visits));
-            const double log_n = std::log(parent_n);
-            const double sqrt_n = std::sqrt(parent_n);
+            const std::size_t parent_visits = parent.visits;
 
             std::size_t best_child = parent.children[0];
             double best_score = -std::numeric_limits<double>::infinity();
 
-            for (std::size_t c_idx : parent.children) {
-                const auto &child = nodes[c_idx];
-                double score = 0.0;
-                if (config.selection == MCTSSelectionPolicy::UCT) {
-                    if (child.visits == 0) {
-                        score = std::numeric_limits<double>::infinity();
-                    } else {
-                        const double q = normalize_q(child.value_sum / static_cast<double>(child.visits));
-                        score = q + config.exploration_c *
-                                        std::sqrt(log_n / static_cast<double>(child.visits));
-                    }
-                } else {
+            if constexpr (has_prepared_scorer_v<ScorerFn>) {
+                const auto parent_cache = scorer.prepare_parent(parent_visits);
+                for (std::size_t c_idx : parent.children) {
+                    const auto &child = nodes[c_idx];
                     const double q = (child.visits > 0)
                                          ? normalize_q(child.value_sum /
                                                        static_cast<double>(child.visits))
                                          : config.fpu_value;
-                    score = q + config.exploration_c * child.prior *
-                                    (sqrt_n / (1.0 + static_cast<double>(child.visits)));
+                    const double score = static_cast<double>(
+                        scorer.score_prepared(parent_cache, q, child.visits, child.prior));
+                    if (score > best_score) {
+                        best_score = score;
+                        best_child = c_idx;
+                    }
                 }
-
-                if (score > best_score) {
-                    best_score = score;
-                    best_child = c_idx;
+            } else {
+                for (std::size_t c_idx : parent.children) {
+                    const auto &child = nodes[c_idx];
+                    const double q = (child.visits > 0)
+                                         ? normalize_q(child.value_sum /
+                                                       static_cast<double>(child.visits))
+                                         : config.fpu_value;
+                    const double score =
+                        static_cast<double>(scorer(q, child.visits, parent_visits, child.prior));
+                    if (score > best_score) {
+                        best_score = score;
+                        best_child = c_idx;
+                    }
                 }
             }
             return best_child;
@@ -470,7 +612,7 @@ class MCTS {
 
             // 1. Selection & 2. Expansion
             std::size_t curr = root_idx;
-            if (config.selection == MCTSSelectionPolicy::UCT) {
+            if (!use_eager_expansion) {
                 while (!nodes[curr].terminal) {
                     if (!nodes[curr].untried_actions.empty()) {
                         Action act = std::move(nodes[curr].untried_actions.back());

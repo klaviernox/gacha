@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <limits>
 #include <numeric>
@@ -22,6 +23,72 @@
 #include <vector>
 
 namespace gacha {
+
+namespace concepts {
+
+/**
+ * @brief Acquisition function policy mapping `(GPPrediction, best_observed_y) -> acquisition_score`.
+ *
+ * Higher acquisition scores are preferred by BayesianOptimization's acquisition maximizer.
+ */
+template <typename Fn>
+concept AcquisitionFunction =
+    std::invocable<const Fn &, const GPPrediction &, double> &&
+    std::convertible_to<std::invoke_result_t<const Fn &, const GPPrediction &, double>, double>;
+
+} // namespace concepts
+
+namespace acquisition {
+
+/**
+ * @brief Expected Improvement (EI) acquisition policy for minimization.
+ */
+struct EI {
+    double xi = 0.01;
+
+    [[nodiscard]] double operator()(const GPPrediction &pred, double best_y) const noexcept {
+        const double sigma = pred.std_dev();
+        if (sigma <= 1e-12) {
+            return 0.0;
+        }
+        const double z = (best_y - pred.mean - xi) / sigma;
+        return sigma * sampling::standard_ei_factor(z);
+    }
+};
+
+/**
+ * @brief Lower Confidence Bound (UCB/LCB) acquisition policy negated for maximization:
+ *        `kappa * std_dev - mean`.
+ */
+struct UCB {
+    double kappa = 2.0;
+
+    [[nodiscard]] double operator()(const GPPrediction &pred, double) const noexcept {
+        return kappa * pred.std_dev() - pred.mean;
+    }
+};
+
+/**
+ * @brief Probability of Improvement (PI) acquisition policy for minimization.
+ */
+struct PI {
+    double xi = 0.01;
+
+    [[nodiscard]] double operator()(const GPPrediction &pred, double best_y) const noexcept {
+        const double sigma = pred.std_dev();
+        if (sigma <= 1e-12) {
+            return 0.0;
+        }
+        const double z = (best_y - pred.mean - xi) / sigma;
+        return sampling::normal_cdf(z);
+    }
+};
+
+[[nodiscard]] constexpr EI ei(double xi = 0.01) noexcept { return {xi}; }
+[[nodiscard]] constexpr UCB ucb(double kappa = 2.0) noexcept { return {kappa}; }
+[[nodiscard]] constexpr PI pi(double xi = 0.01) noexcept { return {xi}; }
+
+} // namespace acquisition
 
 enum class AcquisitionType {
     EI,  // Expected Improvement (minimization)
@@ -102,33 +169,6 @@ inline void validate_config(const BOConfig &cfg) {
     return x;
 }
 
-[[nodiscard]] inline double evaluate_acquisition(const GPPrediction &pred,
-                                                 double best_y,
-                                                 AcquisitionType type,
-                                                 double xi,
-                                                 double kappa) noexcept {
-    const double sigma = pred.std_dev();
-    switch (type) {
-    case AcquisitionType::EI: {
-        if (sigma <= 1e-12) {
-            return 0.0;
-        }
-        const double z = (best_y - pred.mean - xi) / sigma;
-        return sigma * sampling::standard_ei_factor(z);
-    }
-    case AcquisitionType::PI: {
-        if (sigma <= 1e-12) {
-            return 0.0;
-        }
-        const double z = (best_y - pred.mean - xi) / sigma;
-        return sampling::normal_cdf(z);
-    }
-    case AcquisitionType::UCB:
-        return kappa * sigma - pred.mean;
-    }
-    return 0.0;
-}
-
 [[nodiscard]] inline bool is_too_close(std::span<const double> u,
                                        const std::vector<std::vector<double>> &evaluated_u,
                                        double tol) noexcept {
@@ -175,29 +215,29 @@ inline void validate_config(const BOConfig &cfg) {
     return sampling::latin_hypercube(n_init, dim, rng);
 }
 
+template <concepts::AcquisitionFunction AcqFn>
 [[nodiscard]] inline std::vector<double> maximize_acquisition(
     const GaussianProcess &gp,
     std::size_t dim,
     double best_y,
     const std::vector<std::vector<double>> &evaluated_u,
+    const AcqFn &acq_fn,
     const BOConfig &cfg,
     std::mt19937 &rng) {
     std::vector<double> k_star;
     std::vector<double> v_scratch;
     auto eval_acq = [&](std::span<const double> u) -> double {
         const auto pred = gp.predict_with_scratch(u, k_star, v_scratch);
-        return evaluate_acquisition(pred, best_y, cfg.acquisition, cfg.xi, cfg.kappa);
+        return static_cast<double>(acq_fn(pred, best_y));
     };
 
     // 1. Global screening via randomized Halton + local perturbations around incumbent.
     auto candidates = sampling::randomized_halton_sequence(cfg.acq_candidates, dim, rng, 1);
 
-    // Add a handful of local perturbations around the best observed point to sharpen exploitation.
     std::size_t best_idx = 0;
     if (!evaluated_u.empty()) {
         std::normal_distribution<double> local_noise(0.0, 0.05);
         const std::size_t local_count = std::min<std::size_t>(64, cfg.acq_candidates / 4 + 1);
-        // Pick the point with lowest GP mean among evaluated points as local anchor.
         double best_mu = std::numeric_limits<double>::infinity();
         for (std::size_t i = 0; i < evaluated_u.size(); ++i) {
             const double mu = gp.predict_with_scratch(evaluated_u[i], k_star, v_scratch).mean;
@@ -317,9 +357,66 @@ inline void validate_config(const BOConfig &cfg) {
 
 /**
  * @brief Gaussian Process Bayesian Optimization for low-NFE continuous black-box minimization.
+ *
+ * Supports both runtime-selected built-in acquisitions via `BOConfig::acquisition` (dispatched
+ * once at entry) and zero-overhead compile-time acquisition policy functors (`acquisition::ei()`,
+ * `acquisition::ucb()`, `acquisition::pi()`, or any custom callable satisfying
+ * `concepts::AcquisitionFunction`).
  */
 class BayesianOptimization {
   public:
+    /**
+     * @brief Continuous BO using a compile-time acquisition policy functor over [init_low, init_high]^dim.
+     */
+    template <typename EvalFn, typename AcqFn, typename ObserverFn = NoopObserver>
+        requires concepts::ContinuousObjective<EvalFn> &&
+                 concepts::AcquisitionFunction<AcqFn> &&
+                 concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        double init_low,
+        double init_high,
+        EvalFn &&fitness,
+        AcqFn &&acq_fn,
+        const BOConfig &config = {},
+        ObserverFn &&observer = {}) {
+        const encoding::ContinuousSpace space{dimension, init_low, init_high, config.bounds};
+        space.validate();
+        return solve_continuous_impl(space, std::forward<EvalFn>(fitness),
+                                     std::forward<AcqFn>(acq_fn), config,
+                                     std::forward<ObserverFn>(observer));
+    }
+
+    /**
+     * @brief Continuous BO using a compile-time acquisition policy functor over @p bounds.
+     */
+    template <typename EvalFn, typename AcqFn, typename ObserverFn = NoopObserver>
+        requires concepts::ContinuousObjective<EvalFn> &&
+                 concepts::AcquisitionFunction<AcqFn> &&
+                 concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
+    static OptimizationResult<std::vector<double>, double> solve_continuous(
+        int dimension,
+        const ContinuousBounds &bounds,
+        EvalFn &&fitness,
+        AcqFn &&acq_fn,
+        const BOConfig &config = {},
+        ObserverFn &&observer = {}) {
+        detail::require(dimension > 0, "BayesianOptimization: dimension must be > 0");
+        detail::require(bounds.mode != BoundaryMode::Unconstrained || bounds.is_per_dimension(),
+                        "BayesianOptimization: ContinuousBounds must define a bounded search box");
+        BOConfig cfg = config;
+        cfg.bounds = bounds;
+        const encoding::ContinuousSpace space =
+            encoding::ContinuousSpace::from_bounds(dimension, bounds);
+        space.validate();
+        return solve_continuous_impl(space, std::forward<EvalFn>(fitness),
+                                     std::forward<AcqFn>(acq_fn), cfg,
+                                     std::forward<ObserverFn>(observer));
+    }
+
+    /**
+     * @brief Continuous BO using `config.acquisition` over [init_low, init_high]^dim.
+     */
     template <typename EvalFn, typename ObserverFn = NoopObserver>
         requires concepts::ContinuousObjective<EvalFn> &&
                  concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
@@ -332,10 +429,13 @@ class BayesianOptimization {
         ObserverFn &&observer = {}) {
         const encoding::ContinuousSpace space{dimension, init_low, init_high, config.bounds};
         space.validate();
-        return solve_continuous_impl(space, std::forward<EvalFn>(fitness), config,
-                                     std::forward<ObserverFn>(observer));
+        return dispatch_acquisition_and_solve(space, std::forward<EvalFn>(fitness), config,
+                                              std::forward<ObserverFn>(observer));
     }
 
+    /**
+     * @brief Continuous BO using `config.acquisition` over @p bounds.
+     */
     template <typename EvalFn, typename ObserverFn = NoopObserver>
         requires concepts::ContinuousObjective<EvalFn> &&
                  concepts::EpochObserver<ObserverFn, EpochSnapshot<std::vector<double>, double>>
@@ -353,15 +453,41 @@ class BayesianOptimization {
         const encoding::ContinuousSpace space =
             encoding::ContinuousSpace::from_bounds(dimension, bounds);
         space.validate();
-        return solve_continuous_impl(space, std::forward<EvalFn>(fitness), cfg,
-                                     std::forward<ObserverFn>(observer));
+        return dispatch_acquisition_and_solve(space, std::forward<EvalFn>(fitness), cfg,
+                                              std::forward<ObserverFn>(observer));
     }
 
   private:
     template <typename EvalFn, typename ObserverFn>
+    static OptimizationResult<std::vector<double>, double> dispatch_acquisition_and_solve(
+        const encoding::ContinuousSpace &space,
+        EvalFn &&fitness,
+        const BOConfig &config,
+        ObserverFn &&observer) {
+        switch (config.acquisition) {
+        case AcquisitionType::EI:
+            return solve_continuous_impl(space, std::forward<EvalFn>(fitness),
+                                         acquisition::ei(config.xi), config,
+                                         std::forward<ObserverFn>(observer));
+        case AcquisitionType::UCB:
+            return solve_continuous_impl(space, std::forward<EvalFn>(fitness),
+                                         acquisition::ucb(config.kappa), config,
+                                         std::forward<ObserverFn>(observer));
+        case AcquisitionType::PI:
+            return solve_continuous_impl(space, std::forward<EvalFn>(fitness),
+                                         acquisition::pi(config.xi), config,
+                                         std::forward<ObserverFn>(observer));
+        }
+        return solve_continuous_impl(space, std::forward<EvalFn>(fitness),
+                                     acquisition::ei(config.xi), config,
+                                     std::forward<ObserverFn>(observer));
+    }
+
+    template <typename EvalFn, typename AcqFn, typename ObserverFn>
     static OptimizationResult<std::vector<double>, double> solve_continuous_impl(
         const encoding::ContinuousSpace &space,
         EvalFn &&fitness,
+        const AcqFn &acq_fn,
         const BOConfig &config,
         ObserverFn &&observer) {
         detail::bo::validate_config(config);
@@ -465,8 +591,8 @@ class BayesianOptimization {
                                             config.hyperparam_local_iters);
             }
 
-            auto next_u =
-                detail::bo::maximize_acquisition(gp, dim, result.best_score, X_unit, config, rng);
+            auto next_u = detail::bo::maximize_acquisition(gp, dim, result.best_score, X_unit,
+                                                           acq_fn, config, rng);
             auto next_x = detail::bo::decode_unit_point(next_u, space);
 
             const double prev_best = result.best_score;

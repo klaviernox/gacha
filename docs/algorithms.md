@@ -84,14 +84,14 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 
 | Header | Main API | Notes |
 |---|---|---|
-| `algorithms/surrogate/gp.hpp` | `GaussianProcess::{fit, optimize_hyperparameters, predict, predict_with_scratch}` | Zero-dependency exact GP with `RBF` / `Matern32` / `Matern52` kernels, ARD, Cholesky + jitter fallback, and LML tuning |
-| `algorithms/surrogate/bo.hpp` | `BayesianOptimization::solve_continuous` | Continuous GP-BO with `EI` / `UCB` / `PI`, LHS / Halton / Randomized Halton initial designs, and pattern-search acquisition optimization |
+| `algorithms/surrogate/gp.hpp` | `GaussianProcess::{fit, optimize_hyperparameters, predict, predict_with_scratch}`, `kernel::{rbf, matern32, matern52}` | Zero-dependency exact GP with branch-free dispatched stationary kernels (`RBF` / `Matern32` / `Matern52`), ARD, Cholesky + jitter fallback, and LML tuning |
+| `algorithms/surrogate/bo.hpp` | `BayesianOptimization::solve_continuous`, `acquisition::{ei, ucb, pi}` | Continuous GP-BO with zero-overhead policy functors (`concepts::AcquisitionFunction`) + runtime `BOConfig::acquisition` dispatch, LHS / Halton initial designs, and pattern-search acquisition optimization |
 
 ### Tree & Sequential Search (`algorithms/search/`)
 
 | Header | Main API | Notes |
 |---|---|---|
-| `algorithms/search/mcts.hpp` | `MCTS::search`, `concepts::MCTSModel`, `make_mcts_model` | General-purpose MCTS with arena storage, `UCT` / `PUCT` selection, `SinglePlayer` optimization & `TwoPlayerZeroSum` modes, custom prior/rollout hooks |
+| `algorithms/search/mcts.hpp` | `MCTS::search`, `mcts_policy::{uct, puct}`, `concepts::{MCTSModel, MCTSChildScorer}`, `make_mcts_model` | General-purpose MCTS with arena storage, zero-overhead child-scoring policy functors (`UCT` / `PUCT` / custom lambdas), `SinglePlayer` optimization & `TwoPlayerZeroSum` modes, custom prior/rollout hooks |
 
 ## Evaluation Metrics & Benchmarks (`include/gacha/metrics/`, `include/gacha/benchmarks/`)
 

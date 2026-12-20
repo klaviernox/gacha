@@ -349,6 +349,49 @@ void test_determinism_observer_and_edge_cases() {
     GACHA_EXPECT_INVALID((void)gacha::MCTS::search(TicTacToeState{}, ttt, wrong_mode));
 }
 
+void test_policy_functors_and_custom_scorer() {
+    static_assert(gacha::concepts::MCTSChildScorer<gacha::mcts_policy::UCT>);
+    static_assert(gacha::concepts::MCTSChildScorer<gacha::mcts_policy::PUCT>);
+
+    // Built-in policy functor matches MCTSConfig::selection bit-for-bit.
+    PriorChoiceModel model;
+    gacha::MCTSConfig cfg;
+    cfg.mode = gacha::MCTSMode::SinglePlayer;
+    cfg.selection = gacha::MCTSSelectionPolicy::PUCT;
+    cfg.exploration_c = 1.6;
+    cfg.fpu_value = 0.05;
+    cfg.max_epochs = 200;
+    cfg.seed = 55;
+
+    const auto r_enum = gacha::MCTS::search(BitChoiceState{}, model, cfg);
+    const auto r_policy =
+        gacha::MCTS::search(BitChoiceState{}, model, gacha::mcts_policy::puct(1.6, 0.05), cfg);
+    GACHA_CHECK(r_enum.best_action == r_policy.best_action);
+    GACHA_CHECK(r_enum.best_terminal_score == r_policy.best_terminal_score);
+    GACHA_CHECK(r_enum.principal_variation == r_policy.principal_variation);
+
+    // Custom child-scoring lambda (e.g., UCB-like with custom exploration exponent)
+    BitChoiceModel bit_model;
+    gacha::MCTSConfig custom_cfg;
+    custom_cfg.mode = gacha::MCTSMode::SinglePlayer;
+    custom_cfg.selection = gacha::MCTSSelectionPolicy::UCT;
+    custom_cfg.max_epochs = 300;
+    custom_cfg.seed = 123;
+
+    auto custom_scorer = [](double q, std::size_t child_visits, std::size_t parent_visits, double) {
+        if (child_visits == 0) {
+            return std::numeric_limits<double>::infinity();
+        }
+        return q + 1.2 * std::sqrt(std::log(static_cast<double>(std::max<std::size_t>(1, parent_visits))) /
+                                   static_cast<double>(child_visits));
+    };
+    const auto r_custom = gacha::MCTS::search(BitChoiceState{}, bit_model, custom_scorer, custom_cfg);
+    GACHA_CHECK(r_custom.best_action.has_value());
+    GACHA_CHECK(*r_custom.best_action == 1);
+    GACHA_CHECK(r_custom.best_terminal_state.has_value());
+    GACHA_CHECK(r_custom.best_terminal_state->code == bit_model.target_code);
+}
+
 } // namespace
 
 int main() {
@@ -357,6 +400,7 @@ int main() {
     test_two_player_subtraction_1arg_eval();
     test_puct_prior_and_rollout();
     test_determinism_observer_and_edge_cases();
+    test_policy_functors_and_custom_scorer();
     std::cout << "test_mcts passed.\n";
     return 0;
 }

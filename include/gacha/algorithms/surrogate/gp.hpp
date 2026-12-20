@@ -7,15 +7,68 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <limits>
-#include <numbers>
 #include <random>
 #include <span>
 #include <utility>
 #include <vector>
 
 namespace gacha {
+
+namespace concepts {
+
+/**
+ * @brief Stationary kernel functor mapping `(scaled_sq_dist, signal_variance) -> covariance`.
+ */
+template <typename Fn>
+concept StationaryKernel =
+    std::invocable<const Fn &, double, double> &&
+    std::convertible_to<std::invoke_result_t<const Fn &, double, double>, double>;
+
+} // namespace concepts
+
+namespace kernel {
+
+/**
+ * @brief Squared-exponential (RBF) stationary kernel: sigma_f^2 * exp(-0.5 * r^2).
+ */
+struct RBF {
+    [[nodiscard]] double operator()(double r2, double signal_variance) const noexcept {
+        return signal_variance * std::exp(-0.5 * r2);
+    }
+};
+
+/**
+ * @brief Matern-3/2 stationary kernel: sigma_f^2 * (1 + sqrt(3)*r) * exp(-sqrt(3)*r).
+ */
+struct Matern32 {
+    static constexpr double kSqrt3 = 1.7320508075688772935274463415059;
+
+    [[nodiscard]] double operator()(double r2, double signal_variance) const noexcept {
+        const double s = kSqrt3 * std::sqrt(r2);
+        return signal_variance * (1.0 + s) * std::exp(-s);
+    }
+};
+
+/**
+ * @brief Matern-5/2 stationary kernel: sigma_f^2 * (1 + sqrt(5)*r + 5/3*r^2) * exp(-sqrt(5)*r).
+ */
+struct Matern52 {
+    static constexpr double kSqrt5 = 2.2360679774997896964091736687313;
+
+    [[nodiscard]] double operator()(double r2, double signal_variance) const noexcept {
+        const double s = kSqrt5 * std::sqrt(r2);
+        return signal_variance * (1.0 + s + (5.0 / 3.0) * r2) * std::exp(-s);
+    }
+};
+
+[[nodiscard]] constexpr RBF rbf() noexcept { return {}; }
+[[nodiscard]] constexpr Matern32 matern32() noexcept { return {}; }
+[[nodiscard]] constexpr Matern52 matern52() noexcept { return {}; }
+
+} // namespace kernel
 
 enum class KernelType {
     RBF,
@@ -58,50 +111,120 @@ struct GPConfig {
 
 namespace detail::gp {
 
-inline constexpr double kSqrt3 = 1.7320508075688772935274463415059;
-inline constexpr double kSqrt5 = 2.2360679774997896964091736687313;
 inline constexpr double kLog2Pi = 1.8378770664093454835606594728112;
 
-[[nodiscard]] inline double eval_kernel(std::span<const double> a,
-                                        std::span<const double> b,
-                                        const GPKernelParams &params) noexcept {
-    const std::size_t dim = a.size();
-    const bool ard = params.lengthscales.size() == dim;
-    const double iso_inv_l = ard ? 0.0 : (1.0 / params.lengthscales[0]);
+template <typename Fn>
+[[nodiscard]] inline decltype(auto) dispatch_kernel(KernelType type, Fn &&fn) {
+    switch (type) {
+    case KernelType::RBF:
+        return std::forward<Fn>(fn)(kernel::RBF{});
+    case KernelType::Matern32:
+        return std::forward<Fn>(fn)(kernel::Matern32{});
+    case KernelType::Matern52:
+        return std::forward<Fn>(fn)(kernel::Matern52{});
+    }
+    return std::forward<Fn>(fn)(kernel::Matern52{});
+}
 
+[[nodiscard]] inline double scaled_sq_dist_iso(std::span<const double> a,
+                                               std::span<const double> b,
+                                               double inv_l2) noexcept {
+    double d2 = 0.0;
+    const std::size_t dim = a.size();
+    for (std::size_t d = 0; d < dim; ++d) {
+        const double diff = a[d] - b[d];
+        d2 += diff * diff;
+    }
+    return d2 * inv_l2;
+}
+
+[[nodiscard]] inline double scaled_sq_dist_ard(std::span<const double> a,
+                                               std::span<const double> b,
+                                               std::span<const double> inv_l2) noexcept {
     double r2 = 0.0;
+    const std::size_t dim = a.size();
+    for (std::size_t d = 0; d < dim; ++d) {
+        const double diff = a[d] - b[d];
+        r2 += (diff * diff) * inv_l2[d];
+    }
+    return r2;
+}
+
+template <concepts::StationaryKernel KernelFn>
+[[nodiscard]] inline std::vector<double> build_gram_matrix_with_kernel(
+    const std::vector<std::vector<double>> &X,
+    const GPKernelParams &p,
+    const KernelFn &kern) {
+    const std::size_t n = X.size();
+    const std::size_t dim = X[0].size();
+    std::vector<double> K(n * n, 0.0);
+    const double diag_val = p.signal_variance + p.noise_variance;
+    const bool ard = p.lengthscales.size() == dim;
+
     if (ard) {
+        std::vector<double> inv_l2(dim);
         for (std::size_t d = 0; d < dim; ++d) {
-            const double scaled = (a[d] - b[d]) / params.lengthscales[d];
-            r2 += scaled * scaled;
+            inv_l2[d] = 1.0 / (p.lengthscales[d] * p.lengthscales[d]);
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            K[i * n + i] = diag_val;
+            for (std::size_t j = 0; j < i; ++j) {
+                const double r2 = scaled_sq_dist_ard(X[i], X[j], inv_l2);
+                const double k_ij = kern(r2, p.signal_variance);
+                K[i * n + j] = k_ij;
+                K[j * n + i] = k_ij;
+            }
         }
     } else {
-        for (std::size_t d = 0; d < dim; ++d) {
-            const double scaled = (a[d] - b[d]) * iso_inv_l;
-            r2 += scaled * scaled;
+        const double inv_l2 = 1.0 / (p.lengthscales[0] * p.lengthscales[0]);
+        for (std::size_t i = 0; i < n; ++i) {
+            K[i * n + i] = diag_val;
+            for (std::size_t j = 0; j < i; ++j) {
+                const double r2 = scaled_sq_dist_iso(X[i], X[j], inv_l2);
+                const double k_ij = kern(r2, p.signal_variance);
+                K[i * n + j] = k_ij;
+                K[j * n + i] = k_ij;
+            }
         }
     }
+    return K;
+}
 
-    switch (params.type) {
-    case KernelType::RBF:
-        return params.signal_variance * std::exp(-0.5 * r2);
-    case KernelType::Matern32: {
-        const double s = kSqrt3 * std::sqrt(r2);
-        return params.signal_variance * (1.0 + s) * std::exp(-s);
+template <concepts::StationaryKernel KernelFn>
+[[nodiscard]] inline double fill_cross_covariance(const std::vector<std::vector<double>> &X,
+                                                  std::span<const double> x,
+                                                  const GPKernelParams &p,
+                                                  std::span<const double> inv_l2_cache,
+                                                  std::span<const double> alpha,
+                                                  std::vector<double> &k_star,
+                                                  const KernelFn &kern) noexcept {
+    const std::size_t n = X.size();
+    k_star.resize(n);
+    double norm_mean = 0.0;
+    if (inv_l2_cache.size() == x.size()) {
+        for (std::size_t i = 0; i < n; ++i) {
+            const double r2 = scaled_sq_dist_ard(X[i], x, inv_l2_cache);
+            const double k_i = kern(r2, p.signal_variance);
+            k_star[i] = k_i;
+            norm_mean += k_i * alpha[i];
+        }
+    } else {
+        const double inv_l2 = inv_l2_cache[0];
+        for (std::size_t i = 0; i < n; ++i) {
+            const double r2 = scaled_sq_dist_iso(X[i], x, inv_l2);
+            const double k_i = kern(r2, p.signal_variance);
+            k_star[i] = k_i;
+            norm_mean += k_i * alpha[i];
+        }
     }
-    case KernelType::Matern52: {
-        const double s = kSqrt5 * std::sqrt(r2);
-        return params.signal_variance * (1.0 + s + (5.0 / 3.0) * r2) * std::exp(-s);
-    }
-    }
-    return 0.0;
+    return norm_mean;
 }
 
 } // namespace detail::gp
 
 /**
- * @brief Exact Gaussian Process regression surrogate with Cholesky inference and
- *        log-marginal-likelihood hyperparameter optimization.
+ * @brief Exact Gaussian Process regression surrogate with Cholesky inference,
+ *        branch-free dispatched stationary kernels, and LML hyperparameter optimization.
  */
 class GaussianProcess {
   public:
@@ -208,7 +331,8 @@ class GaussianProcess {
                         "GaussianProcess::optimize_hyperparameters: local_iters must be >= 0");
 
         const std::size_t n_len = config_.use_ard ? dim_ : std::size_t{1};
-        const std::size_t n_theta = n_len + 1 + (config_.optimize_noise ? std::size_t{1} : std::size_t{0});
+        const std::size_t n_theta =
+            n_len + 1 + (config_.optimize_noise ? std::size_t{1} : std::size_t{0});
 
         std::vector<double> lo(n_theta);
         std::vector<double> hi(n_theta);
@@ -231,15 +355,11 @@ class GaussianProcess {
                 p.lengthscales[i] = std::exp(std::clamp(theta[i], lo[i], hi[i]));
             }
             p.signal_variance = std::exp(std::clamp(theta[n_len], lo[n_len], hi[n_len]));
-            p.noise_variance = config_.optimize_noise
-                                   ? std::exp(std::clamp(theta[n_len + 1], lo[n_len + 1], hi[n_len + 1]))
-                                   : params_.noise_variance;
+            p.noise_variance =
+                config_.optimize_noise
+                    ? std::exp(std::clamp(theta[n_len + 1], lo[n_len + 1], hi[n_len + 1]))
+                    : params_.noise_variance;
             return p;
-        };
-
-        auto eval_lml = [&](std::span<const double> theta) -> double {
-            const GPKernelParams cand = decode_params(theta);
-            return compute_lml(cand);
         };
 
         // Start 0: current parameters; remaining starts: LHS in log-hyperparameter box.
@@ -273,62 +393,67 @@ class GaussianProcess {
         }
 
         std::vector<double> best_theta = current;
-        double best_lml = eval_lml(best_theta);
+        detail::gp::dispatch_kernel(config_.kernel, [&](const auto &kern) {
+            auto eval_lml = [&](std::span<const double> theta) -> double {
+                return compute_lml_with_kernel(decode_params(theta), kern);
+            };
 
-        // Pattern search from each starting point.
-        for (auto theta : starts) {
-            double val = eval_lml(theta);
-            std::vector<double> step(n_theta);
-            for (std::size_t j = 0; j < n_theta; ++j) {
-                step[j] = 0.25 * (hi[j] - lo[j]);
-            }
+            double best_lml = eval_lml(best_theta);
 
-            for (int iter = 0; iter < local_iters; ++iter) {
-                bool improved = false;
+            for (auto theta : starts) {
+                double val = eval_lml(theta);
+                std::vector<double> step(n_theta);
                 for (std::size_t j = 0; j < n_theta; ++j) {
-                    if (step[j] <= 1e-3) {
-                        continue;
-                    }
-                    const double orig = theta[j];
-                    const double plus = std::min(hi[j], orig + step[j]);
-                    if (plus != orig) {
-                        theta[j] = plus;
-                        const double v_plus = eval_lml(theta);
-                        if (v_plus > val) {
-                            val = v_plus;
-                            improved = true;
-                            continue;
-                        }
-                    }
-                    const double minus = std::max(lo[j], orig - step[j]);
-                    if (minus != orig) {
-                        theta[j] = minus;
-                        const double v_minus = eval_lml(theta);
-                        if (v_minus > val) {
-                            val = v_minus;
-                            improved = true;
-                            continue;
-                        }
-                    }
-                    theta[j] = orig;
+                    step[j] = 0.25 * (hi[j] - lo[j]);
                 }
-                if (!improved) {
-                    double max_step = 0.0;
-                    for (double &s : step) {
-                        s *= 0.5;
-                        max_step = std::max(max_step, s);
-                    }
-                    if (max_step <= 1e-3) {
-                        break;
-                    }
-                }
-            }
 
-            if (val > best_lml) {
-                best_lml = val;
-                best_theta = std::move(theta);
+                for (int iter = 0; iter < local_iters; ++iter) {
+                    bool improved = false;
+                    for (std::size_t j = 0; j < n_theta; ++j) {
+                        if (step[j] <= 1e-3) {
+                            continue;
+                        }
+                        const double orig = theta[j];
+                        const double plus = std::min(hi[j], orig + step[j]);
+                        if (plus != orig) {
+                            theta[j] = plus;
+                            const double v_plus = eval_lml(theta);
+                            if (v_plus > val) {
+                                val = v_plus;
+                                improved = true;
+                                continue;
+                            }
+                        }
+                        const double minus = std::max(lo[j], orig - step[j]);
+                        if (minus != orig) {
+                            theta[j] = minus;
+                            const double v_minus = eval_lml(theta);
+                            if (v_minus > val) {
+                                val = v_minus;
+                                improved = true;
+                                continue;
+                            }
+                        }
+                        theta[j] = orig;
+                    }
+                    if (!improved) {
+                        double max_step = 0.0;
+                        for (double &s : step) {
+                            s *= 0.5;
+                            max_step = std::max(max_step, s);
+                        }
+                        if (max_step <= 1e-3) {
+                            break;
+                        }
+                    }
+                }
+
+                if (val > best_lml) {
+                    best_lml = val;
+                    best_theta = std::move(theta);
+                }
             }
-        }
+        });
 
         const GPKernelParams optimized = decode_params(best_theta);
         if (rebuild_cholesky(optimized)) {
@@ -346,13 +471,9 @@ class GaussianProcess {
         detail::require(x.size() == dim_, "GaussianProcess::predict: input dimension mismatch");
 
         const std::size_t n = X_.size();
-        k_star.resize(n);
-        double norm_mean = 0.0;
-        for (std::size_t i = 0; i < n; ++i) {
-            const double k_i = detail::gp::eval_kernel(X_[i], x, params_);
-            k_star[i] = k_i;
-            norm_mean += k_i * alpha_[i];
-        }
+        const double norm_mean = detail::gp::dispatch_kernel(params_.type, [&](const auto &kern) {
+            return detail::gp::fill_cross_covariance(X_, x, params_, inv_l2_, alpha_, k_star, kern);
+        });
 
         linalg::solve_lower_triangular(n, chol_.L, k_star, v_scratch);
         double v_sq = 0.0;
@@ -360,9 +481,7 @@ class GaussianProcess {
             v_sq += vi * vi;
         }
 
-        const double k_xx = params_.signal_variance;
-        const double norm_var = std::max(0.0, k_xx - v_sq);
-
+        const double norm_var = std::max(0.0, params_.signal_variance - v_sq);
         return GPPrediction{
             y_mean_ + y_std_ * norm_mean,
             (y_std_ * y_std_) * norm_var,
@@ -386,24 +505,11 @@ class GaussianProcess {
     [[nodiscard]] const GPConfig &config() const noexcept { return config_; }
 
   private:
-    [[nodiscard]] std::vector<double> build_gram_matrix(const GPKernelParams &p) const {
+    template <concepts::StationaryKernel KernelFn>
+    [[nodiscard]] double compute_lml_with_kernel(const GPKernelParams &p,
+                                                 const KernelFn &kern) const {
         const std::size_t n = X_.size();
-        std::vector<double> K(n * n, 0.0);
-        const double diag_val = p.signal_variance + p.noise_variance;
-        for (std::size_t i = 0; i < n; ++i) {
-            K[i * n + i] = diag_val;
-            for (std::size_t j = 0; j < i; ++j) {
-                const double k_ij = detail::gp::eval_kernel(X_[i], X_[j], p);
-                K[i * n + j] = k_ij;
-                K[j * n + i] = k_ij;
-            }
-        }
-        return K;
-    }
-
-    [[nodiscard]] double compute_lml(const GPKernelParams &p) const {
-        const std::size_t n = X_.size();
-        const auto K = build_gram_matrix(p);
+        const auto K = detail::gp::build_gram_matrix_with_kernel(X_, p, kern);
         const auto chol_opt = linalg::cholesky_decompose_with_jitter(n, K, config_.jitter);
         if (!chol_opt.has_value()) {
             return -std::numeric_limits<double>::infinity();
@@ -421,13 +527,19 @@ class GaussianProcess {
 
     [[nodiscard]] bool rebuild_cholesky(const GPKernelParams &p) {
         const std::size_t n = X_.size();
-        const auto K = build_gram_matrix(p);
+        const auto K = detail::gp::dispatch_kernel(p.type, [&](const auto &kern) {
+            return detail::gp::build_gram_matrix_with_kernel(X_, p, kern);
+        });
         const auto chol_opt = linalg::cholesky_decompose_with_jitter(n, K, config_.jitter);
         if (!chol_opt.has_value()) {
             return false;
         }
         chol_ = *chol_opt;
         alpha_ = linalg::cholesky_solve(chol_, y_norm_);
+        inv_l2_.resize(p.lengthscales.size());
+        for (std::size_t i = 0; i < p.lengthscales.size(); ++i) {
+            inv_l2_[i] = 1.0 / (p.lengthscales[i] * p.lengthscales[i]);
+        }
         double data_fit = 0.0;
         for (std::size_t i = 0; i < n; ++i) {
             data_fit += y_norm_[i] * alpha_[i];
@@ -447,6 +559,7 @@ class GaussianProcess {
     double y_std_ = 1.0;
     linalg::CholeskyFactor chol_{};
     std::vector<double> alpha_{};
+    std::vector<double> inv_l2_{};
     double lml_ = -std::numeric_limits<double>::infinity();
 };
 
