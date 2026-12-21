@@ -338,10 +338,6 @@ void test_determinism_observer_and_edge_cases() {
     bad_cfg.exploration_c = -0.5;
     GACHA_EXPECT_INVALID((void)gacha::MCTS::search(BitChoiceState{}, model, bad_cfg));
 
-    gacha::MCTSConfig bad_disc;
-    bad_disc.discount = 1.5;
-    GACHA_EXPECT_INVALID((void)gacha::MCTS::search(BitChoiceState{}, model, bad_disc));
-
     // Passing a 2-arg-only model into SinglePlayer mode must throw invalid_argument.
     TicTacToeModel ttt;
     gacha::MCTSConfig wrong_mode;
@@ -392,6 +388,67 @@ void test_policy_functors_and_custom_scorer() {
     GACHA_CHECK(r_custom.best_terminal_state->code == bit_model.target_code);
 }
 
+void test_rollout_truncation_does_not_pollute_best_terminal() {
+    // Non-terminal states return an artificially low heuristic cost (1.0), while true terminal
+    // states have real cost (100.0). Truncated rollouts must NOT overwrite best_terminal_* or
+    // trigger target_score prematurely.
+    auto make_depth_cost_model = [](int horizon) {
+        return gacha::make_mcts_model(
+            [horizon](const BitChoiceState &s) { return s.depth >= horizon; },
+            [horizon](const BitChoiceState &s) {
+                return s.depth >= horizon ? std::vector<int>{} : std::vector<int>{0, 1};
+            },
+            [](const BitChoiceState &s, int a) {
+                return BitChoiceState{s.depth + 1, (s.code << 1) | (a & 1)};
+            },
+            [horizon](const BitChoiceState &s) {
+                return (s.depth >= horizon) ? 100.0 : 1.0;
+            });
+    };
+
+    // Case 1: Deep horizon where max_rollout_depth prevents reaching any terminal state.
+    {
+        const auto deep_model = make_depth_cost_model(20);
+        gacha::MCTSConfig cfg;
+        cfg.mode = gacha::MCTSMode::SinglePlayer;
+        cfg.maximize = false;
+        cfg.max_rollout_depth = 2;
+        cfg.max_epochs = 12;
+        cfg.target_score = 10.0; // Partial heuristic 1.0 <= 10.0 must NOT trigger TargetReached
+        cfg.record_history = true;
+        cfg.seed = 42;
+
+        const auto res = gacha::MCTS::search(BitChoiceState{}, deep_model, cfg);
+        GACHA_CHECK(!res.best_terminal_state.has_value());
+        GACHA_CHECK(res.best_trajectory.empty());
+        GACHA_CHECK(res.stop_reason == gacha::StopReason::MaxEpochs);
+        GACHA_CHECK(res.simulations == 12);
+        GACHA_CHECK(res.history.size() == 12);
+        for (double v : res.history) {
+            GACHA_CHECK(v > 0.0); // Consistent raw cost scale (not negated internal utility)
+        }
+    }
+
+    // Case 2: Early rollouts are truncated (heuristic 1.0), later ones reach true terminal (100.0).
+    {
+        const auto mid_model = make_depth_cost_model(4);
+        gacha::MCTSConfig cfg;
+        cfg.mode = gacha::MCTSMode::SinglePlayer;
+        cfg.maximize = false;
+        cfg.max_rollout_depth = 2;
+        cfg.max_epochs = 120;
+        cfg.target_score = 100.0;
+        cfg.seed = 42;
+
+        const auto res = gacha::MCTS::search(BitChoiceState{}, mid_model, cfg);
+        GACHA_CHECK(res.best_terminal_state.has_value());
+        GACHA_CHECK(mid_model.is_terminal(*res.best_terminal_state));
+        GACHA_CHECK(std::abs(res.best_terminal_score - 100.0) < 1e-12);
+        GACHA_CHECK(res.best_trajectory.size() == 4);
+        GACHA_CHECK(res.stop_reason == gacha::StopReason::TargetReached);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -401,6 +458,7 @@ int main() {
     test_puct_prior_and_rollout();
     test_determinism_observer_and_edge_cases();
     test_policy_functors_and_custom_scorer();
+    test_rollout_truncation_does_not_pollute_best_terminal();
     std::cout << "test_mcts passed.\n";
     return 0;
 }

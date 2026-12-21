@@ -179,7 +179,6 @@ struct MCTSConfig : RunOptions {
     bool maximize = true;           // SinglePlayer mode: maximize (true) or minimize (false) evaluate()
     double exploration_c = 1.4142135623730951; // sqrt(2)
     double fpu_value = 0.0;         // First-play urgency Q value for unvisited children in PUCT
-    double discount = 1.0;          // SinglePlayer per-step reward discount in (0, 1]
     bool normalize_rewards = false; // Normalize Q to [0, 1] using observed [min, max] utility range
     int max_rollout_depth = 256;    // Maximum simulation rollout steps from a leaf (<= 0 = unlimited)
     int observer_interval = 1;      // Emit observer snapshot every N simulations
@@ -284,8 +283,6 @@ inline void validate_config(const MCTSConfig &cfg) {
     detail::require(cfg.exploration_c >= 0.0 && std::isfinite(cfg.exploration_c),
                     "MCTSConfig: exploration_c must be finite and >= 0");
     detail::require(std::isfinite(cfg.fpu_value), "MCTSConfig: fpu_value must be finite");
-    detail::require(cfg.discount > 0.0 && cfg.discount <= 1.0 && std::isfinite(cfg.discount),
-                    "MCTSConfig: discount must be in (0, 1]");
     detail::require(cfg.observer_interval >= 1, "MCTSConfig: observer_interval must be >= 1");
 }
 
@@ -676,6 +673,7 @@ class MCTS {
             }
 
             // 4. Evaluation & Backpropagation
+            const bool had_best_terminal_before = has_best_terminal;
             tracker.count_eval();
             if (config.mode == MCTSMode::SinglePlayer) {
                 double raw_score = 0.0;
@@ -685,30 +683,30 @@ class MCTS {
                 detail::require(std::isfinite(raw_score),
                                 "MCTS: model.evaluate returned non-finite value");
 
-                const bool is_new_best =
-                    !has_best_terminal ||
-                    (config.maximize ? (raw_score > best_terminal_raw)
-                                     : (raw_score < best_terminal_raw));
-                if (is_new_best) {
-                    has_best_terminal = true;
-                    best_terminal_raw = raw_score;
-                    result.best_terminal_score = raw_score;
-                    result.best_terminal_state = sim_state;
+                const bool reached_terminal = static_cast<bool>(model.is_terminal(sim_state));
+                if (reached_terminal) {
+                    const bool is_new_best =
+                        !has_best_terminal ||
+                        (config.maximize ? (raw_score > best_terminal_raw)
+                                         : (raw_score < best_terminal_raw));
+                    if (is_new_best) {
+                        has_best_terminal = true;
+                        best_terminal_raw = raw_score;
+                        result.best_terminal_score = raw_score;
+                        result.best_terminal_state = sim_state;
 
-                    // Reconstruct full trajectory from root to leaf + rollout actions.
-                    std::vector<Action> traj;
-                    for (std::size_t p = curr; p != root_idx; p = nodes[p].parent) {
-                        traj.push_back(nodes[p].incoming_action);
+                        // Reconstruct full trajectory from root to leaf + rollout actions.
+                        std::vector<Action> traj;
+                        for (std::size_t p = curr; p != root_idx; p = nodes[p].parent) {
+                            traj.push_back(nodes[p].incoming_action);
+                        }
+                        std::reverse(traj.begin(), traj.end());
+                        traj.insert(traj.end(), rollout_actions.begin(), rollout_actions.end());
+                        result.best_trajectory = std::move(traj);
                     }
-                    std::reverse(traj.begin(), traj.end());
-                    traj.insert(traj.end(), rollout_actions.begin(), rollout_actions.end());
-                    result.best_trajectory = std::move(traj);
                 }
 
-                double utility = config.maximize ? raw_score : -raw_score;
-                if (config.discount < 1.0) {
-                    utility *= std::pow(config.discount, static_cast<double>(sim_depth));
-                }
+                const double utility = config.maximize ? raw_score : -raw_score;
                 min_u = std::min(min_u, utility);
                 max_u = std::max(max_u, utility);
 
@@ -751,8 +749,14 @@ class MCTS {
             // Track history, observer, and stop conditions.
             const auto best_c_opt = pick_best_root_child();
             double tracked_val = 0.0;
-            if (config.mode == MCTSMode::SinglePlayer && has_best_terminal) {
-                tracked_val = best_terminal_raw;
+            if (config.mode == MCTSMode::SinglePlayer) {
+                if (has_best_terminal) {
+                    tracked_val = best_terminal_raw;
+                } else if (best_c_opt.has_value() && nodes[*best_c_opt].visits > 0) {
+                    const double mean_u =
+                        nodes[*best_c_opt].value_sum / static_cast<double>(nodes[*best_c_opt].visits);
+                    tracked_val = config.maximize ? mean_u : -mean_u;
+                }
             } else if (best_c_opt.has_value() && nodes[*best_c_opt].visits > 0) {
                 tracked_val =
                     nodes[*best_c_opt].value_sum / static_cast<double>(nodes[*best_c_opt].visits);
@@ -775,19 +779,38 @@ class MCTS {
             }
 
             // Check target_score / patience / max_evals / max_epochs cleanly.
+            // In SinglePlayer mode, target_score is only checked once a true terminal state
+            // has been reached so truncated heuristic rollouts cannot trigger TargetReached.
             bool should_stop = false;
-            if (config.mode == MCTSMode::SinglePlayer && !config.maximize) {
+            if (config.mode == MCTSMode::SinglePlayer && !has_best_terminal) {
+                tracker.mark_stagnant();
+                if (tracker.budget_exhausted()) {
+                    tracker.set_stop_reason(StopReason::MaxEvals);
+                    should_stop = true;
+                } else if (config.patience > 0 && tracker.stagnation() >= config.patience) {
+                    tracker.set_stop_reason(StopReason::Patience);
+                    should_stop = true;
+                } else if (tracker.epoch_limit_reached(sim)) {
+                    tracker.set_stop_reason(StopReason::MaxEpochs);
+                    should_stop = true;
+                }
+            } else if (config.mode == MCTSMode::SinglePlayer && !config.maximize) {
                 const double prev_for_cmp =
-                    (sim == 1) ? std::numeric_limits<double>::infinity() : prev_best_tracked;
+                    !had_best_terminal_before ? std::numeric_limits<double>::infinity()
+                                              : prev_best_tracked;
                 should_stop = tracker.update_epoch(sim, tracked_val, prev_for_cmp,
                                                    concepts::LessComparator{});
+                prev_best_tracked = tracked_val;
             } else {
                 const double prev_for_cmp =
-                    (sim == 1) ? -std::numeric_limits<double>::infinity() : prev_best_tracked;
+                    ((config.mode == MCTSMode::SinglePlayer && !had_best_terminal_before) ||
+                     (config.mode != MCTSMode::SinglePlayer && sim == 1))
+                        ? -std::numeric_limits<double>::infinity()
+                        : prev_best_tracked;
                 should_stop = tracker.update_epoch(sim, tracked_val, prev_for_cmp,
                                                    concepts::GreaterComparator{});
+                prev_best_tracked = tracked_val;
             }
-            prev_best_tracked = tracked_val;
             if (should_stop) {
                 break;
             }
