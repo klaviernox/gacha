@@ -56,9 +56,12 @@ if(GACHA_BUILD_TESTS)
     enable_testing()
     foreach(test_name IN ITEMS
         test_utilities
+        test_linalg_and_sampling
         test_continuous_solvers
+        test_bayesian_optimization
         test_combinatorial_solvers
         test_multiobjective_and_search
+        test_mcts
         test_umbrella_and_validation
         test_playground_api
     )

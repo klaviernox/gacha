@@ -52,6 +52,13 @@
 // Algorithms - Graph Search
 #include "algorithms/graph/grid_moastar.hpp"
 
+// Algorithms - Surrogate & Bayesian Optimization
+#include "algorithms/surrogate/bo.hpp"
+#include "algorithms/surrogate/gp.hpp"
+
+// Algorithms - Tree & Sequential Search
+#include "algorithms/search/mcts.hpp"
+
 // Benchmarks & Metrics
 #include "benchmarks/engineering.hpp"
 #include "benchmarks/functions.hpp"
@@ -62,4 +69,8 @@
 
 // Utilities & Visualization
 #include "utilities/dsu.hpp"
+#include "utilities/linalg/cholesky.hpp"
+#include "utilities/linalg/eigen.hpp"
+#include "utilities/sampling/normal.hpp"
+#include "utilities/sampling/quasi_random.hpp"
 #include "utilities/svg.hpp"

@@ -80,6 +80,19 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 |---|---|---|
 | `algorithms/graph/grid_moastar.hpp` | `GridMOAStar::solve` | NAMOA\* with Tarjan dead-end trimming, corridor contraction, backward Dijkstra + Kruskal MST heuristic |
 
+### Surrogate & Bayesian Optimization (`algorithms/surrogate/`)
+
+| Header | Main API | Notes |
+|---|---|---|
+| `algorithms/surrogate/gp.hpp` | `GaussianProcess::{fit, optimize_hyperparameters, predict, predict_with_scratch}`, `kernel::{rbf, matern32, matern52}` | Zero-dependency exact GP with branch-free dispatched stationary kernels (`RBF` / `Matern32` / `Matern52`), ARD, Cholesky + jitter fallback, and LML tuning |
+| `algorithms/surrogate/bo.hpp` | `BayesianOptimization::solve_continuous`, `acquisition::{ei, ucb, pi}` | Continuous GP-BO with zero-overhead policy functors (`concepts::AcquisitionFunction`) + runtime `BOConfig::acquisition` dispatch, LHS / Halton initial designs, and pattern-search acquisition optimization |
+
+### Tree & Sequential Search (`algorithms/search/`)
+
+| Header | Main API | Notes |
+|---|---|---|
+| `algorithms/search/mcts.hpp` | `MCTS::search`, `mcts_policy::{uct, puct}`, `concepts::{MCTSModel, MCTSChildScorer}`, `make_mcts_model` | General-purpose MCTS with arena storage, zero-overhead child-scoring policy functors (`UCT` / `PUCT` / custom lambdas), `SinglePlayer` optimization & `TwoPlayerZeroSum` modes, custom prior/rollout hooks |
+
 ## Evaluation Metrics & Benchmarks (`include/gacha/metrics/`, `include/gacha/benchmarks/`)
 
 | Header | Main API | Notes |
@@ -96,4 +109,8 @@ All headers live under `include/gacha/` and require only the C++23 standard libr
 | Header | Main API | Notes |
 |---|---|---|
 | `utilities/dsu.hpp` | `DisjointSetUnion` | Path compression + union by size |
+| `utilities/linalg/cholesky.hpp` | `linalg::{cholesky_decompose, cholesky_decompose_with_jitter, cholesky_solve, cholesky_log_determinant, cholesky_quadratic_form}` | Row-major LLT decomposition, triangular solves, log-determinant, adaptive diagonal jitter |
+| `utilities/linalg/eigen.hpp` | `linalg::symmetric_eigen_jacobi` | Cyclic Jacobi eigendecomposition for real symmetric matrices |
+| `utilities/sampling/normal.hpp` | `sampling::{normal_pdf, normal_log_pdf, normal_cdf, standard_ei_factor}` | Standard normal density, CDF, and numerically stable standardized EI helper |
+| `utilities/sampling/quasi_random.hpp` | `sampling::{latin_hypercube, halton_sequence, randomized_halton_sequence, radical_inverse}` | Stratified LHS and deterministic / Cranley-Patterson shifted Halton low-discrepancy designs |
 | `utilities/svg.hpp` | `svg::{render_convergence, render_convergence_bands, render_boxplot, render_pareto_front, render_xy_chart, render_dual_xy_chart, render_grid_paths, render_tsp_tour, render_enclosing_ball, save_svg}` | Zero-dependency standalone `.svg` vector export (including Q25–Q75 band curves & boxplots) |
