@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -250,6 +251,43 @@ void test_policy_functors_and_custom_acquisition() {
     GACHA_CHECK(r_custom.best_score < 0.5);
 }
 
+void test_gp_fit_strong_exception_safety() {
+    gacha::GPConfig cfg;
+    cfg.noise_variance = 0.0;
+    cfg.jitter = 0.0; // Force exact Cholesky failure on duplicate inputs
+    gacha::GaussianProcess gp(cfg);
+
+    // 1. Failing initial fit must keep GP unfitted and size == 0.
+    GACHA_EXPECT_INVALID(gp.fit({{0.5}, {0.5}}, {1.0, 2.0}));
+    GACHA_CHECK(!gp.is_fitted());
+    GACHA_CHECK(gp.size() == 0);
+    GACHA_CHECK(gp.dimension() == 0);
+
+    // 2. Valid fit succeeds.
+    gp.fit({{0.0}, {1.0}}, {2.0, 4.0});
+    GACHA_CHECK(gp.is_fitted());
+    GACHA_CHECK(gp.size() == 2);
+    GACHA_CHECK(gp.dimension() == 1);
+    const auto before_pred = gp.predict(std::vector<double>{0.5});
+
+    // 3. Subsequent failed fit (larger N with duplicate points -> Cholesky failure)
+    //    must preserve prior fitted state completely (no X_/alpha_ size mismatch or OOB).
+    GACHA_EXPECT_INVALID(
+        gp.fit({{0.1, 0.2}, {0.1, 0.2}, {0.5, 0.5}, {0.9, 0.9}}, {1.0, 2.0, 3.0, 4.0}));
+    GACHA_CHECK(gp.is_fitted());
+    GACHA_CHECK(gp.size() == 2);
+    GACHA_CHECK(gp.dimension() == 1);
+    const auto after_pred = gp.predict(std::vector<double>{0.5});
+    GACHA_CHECK(std::abs(after_pred.mean - before_pred.mean) < 1e-12);
+    GACHA_CHECK(std::abs(after_pred.variance - before_pred.variance) < 1e-12);
+
+    // 4. Non-finite X coordinates must be rejected without corrupting prior state.
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    GACHA_EXPECT_INVALID(gp.fit({{0.0}, {nan}}, {1.0, 2.0}));
+    GACHA_CHECK(gp.is_fitted());
+    GACHA_CHECK(gp.size() == 2);
+}
+
 } // namespace
 
 int main() {
@@ -259,6 +297,7 @@ int main() {
     test_bo_acquisitions_inits_and_determinism();
     test_bo_stopping_and_validation();
     test_policy_functors_and_custom_acquisition();
+    test_gp_fit_strong_exception_safety();
     std::cout << "test_bayesian_optimization passed.\n";
     return 0;
 }

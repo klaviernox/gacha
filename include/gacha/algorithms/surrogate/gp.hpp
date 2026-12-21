@@ -10,6 +10,7 @@
 #include <concepts>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <random>
 #include <span>
 #include <utility>
@@ -96,7 +97,7 @@ struct GPConfig {
     KernelType kernel = KernelType::Matern52;
     double lengthscale = 0.5;
     double signal_variance = 1.0;
-    double noise_variance = 1e-6;
+    double noise_variance = 1e-6; // Applied in standardized y space when normalize_y == true
     bool normalize_y = true;
     bool use_ard = false;
     bool optimize_noise = false;
@@ -230,10 +231,10 @@ class GaussianProcess {
   public:
     explicit GaussianProcess(const GPConfig &config = {}) : config_(config) {
         validate_config(config_);
-        params_.type = config_.kernel;
-        params_.lengthscales = {config_.lengthscale};
-        params_.signal_variance = config_.signal_variance;
-        params_.noise_variance = config_.noise_variance;
+        state_.params.type = config_.kernel;
+        state_.params.lengthscales = {config_.lengthscale};
+        state_.params.signal_variance = config_.signal_variance;
+        state_.params.noise_variance = config_.noise_variance;
     }
 
     static void validate_config(const GPConfig &cfg) {
@@ -257,6 +258,9 @@ class GaussianProcess {
 
     /**
      * @brief Fits the Gaussian Process to training inputs @p X and scalar targets @p y.
+     *
+     * Provides the strong exception guarantee: if validation or Cholesky factorization fails,
+     * the previous fitted state (if any) remains completely unchanged.
      */
     void fit(std::vector<std::vector<double>> X, std::vector<double> y) {
         detail::require(!X.empty(), "GaussianProcess::fit: X must be non-empty");
@@ -267,56 +271,69 @@ class GaussianProcess {
         for (const auto &pt : X) {
             detail::require(pt.size() == dim,
                             "GaussianProcess::fit: all input points must share the same dimension");
+            for (double coord : pt) {
+                detail::require(std::isfinite(coord),
+                                "GaussianProcess::fit: X coordinates must be finite");
+            }
         }
         for (double val : y) {
             detail::require(std::isfinite(val), "GaussianProcess::fit: y values must be finite");
         }
 
-        X_ = std::move(X);
-        y_raw_ = std::move(y);
-        dim_ = dim;
+        FittedState next;
+        next.params = state_.params;
+        next.X = std::move(X);
+        next.y_raw = std::move(y);
+        next.dim = dim;
 
         if (config_.use_ard) {
-            if (params_.lengthscales.size() != dim_) {
-                params_.lengthscales.assign(dim_, config_.lengthscale);
+            if (next.params.lengthscales.size() != next.dim) {
+                next.params.lengthscales.assign(next.dim, config_.lengthscale);
             }
         } else {
-            if (params_.lengthscales.empty()) {
-                params_.lengthscales = {config_.lengthscale};
+            if (next.params.lengthscales.empty()) {
+                next.params.lengthscales = {config_.lengthscale};
             } else {
-                params_.lengthscales.resize(1);
+                next.params.lengthscales.resize(1);
             }
         }
 
         // Standardize targets for numerical stability across arbitrary objective scales.
-        const std::size_t n = y_raw_.size();
-        y_norm_.resize(n);
+        const std::size_t n = next.y_raw.size();
+        next.y_norm.resize(n);
         if (config_.normalize_y) {
             double sum = 0.0;
-            for (double v : y_raw_) {
+            for (double v : next.y_raw) {
                 sum += v;
             }
-            y_mean_ = sum / static_cast<double>(n);
+            next.y_mean = sum / static_cast<double>(n);
 
             double sq_sum = 0.0;
-            for (double v : y_raw_) {
-                const double d = v - y_mean_;
+            for (double v : next.y_raw) {
+                const double d = v - next.y_mean;
                 sq_sum += d * d;
             }
             const double var = sq_sum / static_cast<double>(n);
-            y_std_ = (var > 1e-24) ? std::sqrt(var) : 1.0;
+            next.y_std = (var > 1e-24) ? std::sqrt(var) : 1.0;
 
             for (std::size_t i = 0; i < n; ++i) {
-                y_norm_[i] = (y_raw_[i] - y_mean_) / y_std_;
+                next.y_norm[i] = (next.y_raw[i] - next.y_mean) / next.y_std;
             }
         } else {
-            y_mean_ = 0.0;
-            y_std_ = 1.0;
-            y_norm_ = y_raw_;
+            next.y_mean = 0.0;
+            next.y_std = 1.0;
+            next.y_norm = next.y_raw;
         }
 
-        const bool ok = rebuild_cholesky(params_);
-        detail::require(ok, "GaussianProcess::fit: Cholesky factorization failed");
+        auto factor_opt = factorize(next.X, next.y_norm, next.params);
+        detail::require(factor_opt.has_value(),
+                        "GaussianProcess::fit: Cholesky factorization failed");
+
+        next.chol = std::move(factor_opt->chol);
+        next.alpha = std::move(factor_opt->alpha);
+        next.inv_l2 = std::move(factor_opt->inv_l2);
+        next.lml = factor_opt->lml;
+        state_ = std::move(next);
     }
 
     /**
@@ -330,7 +347,7 @@ class GaussianProcess {
         detail::require(local_iters >= 0,
                         "GaussianProcess::optimize_hyperparameters: local_iters must be >= 0");
 
-        const std::size_t n_len = config_.use_ard ? dim_ : std::size_t{1};
+        const std::size_t n_len = config_.use_ard ? state_.dim : std::size_t{1};
         const std::size_t n_theta =
             n_len + 1 + (config_.optimize_noise ? std::size_t{1} : std::size_t{0});
 
@@ -358,7 +375,7 @@ class GaussianProcess {
             p.noise_variance =
                 config_.optimize_noise
                     ? std::exp(std::clamp(theta[n_len + 1], lo[n_len + 1], hi[n_len + 1]))
-                    : params_.noise_variance;
+                    : state_.params.noise_variance;
             return p;
         };
 
@@ -368,15 +385,16 @@ class GaussianProcess {
 
         std::vector<double> current(n_theta);
         for (std::size_t i = 0; i < n_len; ++i) {
-            const double l = (i < params_.lengthscales.size()) ? params_.lengthscales[i]
-                                                               : params_.lengthscales[0];
+            const double l = (i < state_.params.lengthscales.size())
+                                 ? state_.params.lengthscales[i]
+                                 : state_.params.lengthscales[0];
             current[i] = std::clamp(std::log(l), lo[i], hi[i]);
         }
-        current[n_len] = std::clamp(std::log(params_.signal_variance), lo[n_len], hi[n_len]);
+        current[n_len] = std::clamp(std::log(state_.params.signal_variance), lo[n_len], hi[n_len]);
         if (config_.optimize_noise) {
-            current[n_len + 1] =
-                std::clamp(std::log(std::max(params_.noise_variance, config_.min_noise_variance)),
-                           lo[n_len + 1], hi[n_len + 1]);
+            current[n_len + 1] = std::clamp(
+                std::log(std::max(state_.params.noise_variance, config_.min_noise_variance)),
+                lo[n_len + 1], hi[n_len + 1]);
         }
         starts.push_back(current);
 
@@ -455,9 +473,14 @@ class GaussianProcess {
             }
         });
 
-        const GPKernelParams optimized = decode_params(best_theta);
-        if (rebuild_cholesky(optimized)) {
-            params_ = optimized;
+        GPKernelParams optimized = decode_params(best_theta);
+        if (auto factor_opt = factorize(state_.X, state_.y_norm, optimized);
+            factor_opt.has_value()) {
+            state_.params = std::move(optimized);
+            state_.chol = std::move(factor_opt->chol);
+            state_.alpha = std::move(factor_opt->alpha);
+            state_.inv_l2 = std::move(factor_opt->inv_l2);
+            state_.lml = factor_opt->lml;
         }
     }
 
@@ -468,23 +491,25 @@ class GaussianProcess {
                                                     std::vector<double> &k_star,
                                                     std::vector<double> &v_scratch) const {
         detail::require(is_fitted(), "GaussianProcess::predict: GP is not fitted");
-        detail::require(x.size() == dim_, "GaussianProcess::predict: input dimension mismatch");
+        detail::require(x.size() == state_.dim, "GaussianProcess::predict: input dimension mismatch");
 
-        const std::size_t n = X_.size();
-        const double norm_mean = detail::gp::dispatch_kernel(params_.type, [&](const auto &kern) {
-            return detail::gp::fill_cross_covariance(X_, x, params_, inv_l2_, alpha_, k_star, kern);
-        });
+        const std::size_t n = state_.X.size();
+        const double norm_mean =
+            detail::gp::dispatch_kernel(state_.params.type, [&](const auto &kern) {
+                return detail::gp::fill_cross_covariance(state_.X, x, state_.params, state_.inv_l2,
+                                                         state_.alpha, k_star, kern);
+            });
 
-        linalg::solve_lower_triangular(n, chol_.L, k_star, v_scratch);
+        linalg::solve_lower_triangular(n, state_.chol.L, k_star, v_scratch);
         double v_sq = 0.0;
         for (double vi : v_scratch) {
             v_sq += vi * vi;
         }
 
-        const double norm_var = std::max(0.0, params_.signal_variance - v_sq);
+        const double norm_var = std::max(0.0, state_.params.signal_variance - v_sq);
         return GPPrediction{
-            y_mean_ + y_std_ * norm_mean,
-            (y_std_ * y_std_) * norm_var,
+            state_.y_mean + state_.y_std * norm_mean,
+            (state_.y_std * state_.y_std) * norm_var,
         };
     }
 
@@ -497,27 +522,48 @@ class GaussianProcess {
         return predict_with_scratch(x, k_star, v_scratch);
     }
 
-    [[nodiscard]] bool is_fitted() const noexcept { return !chol_.empty(); }
-    [[nodiscard]] std::size_t size() const noexcept { return X_.size(); }
-    [[nodiscard]] std::size_t dimension() const noexcept { return dim_; }
-    [[nodiscard]] double log_marginal_likelihood() const noexcept { return lml_; }
-    [[nodiscard]] const GPKernelParams &params() const noexcept { return params_; }
+    [[nodiscard]] bool is_fitted() const noexcept { return !state_.chol.empty(); }
+    [[nodiscard]] std::size_t size() const noexcept { return state_.X.size(); }
+    [[nodiscard]] std::size_t dimension() const noexcept { return state_.dim; }
+    [[nodiscard]] double log_marginal_likelihood() const noexcept { return state_.lml; }
+    [[nodiscard]] const GPKernelParams &params() const noexcept { return state_.params; }
     [[nodiscard]] const GPConfig &config() const noexcept { return config_; }
 
   private:
+    struct Factorization {
+        linalg::CholeskyFactor chol{};
+        std::vector<double> alpha{};
+        std::vector<double> inv_l2{};
+        double lml = -std::numeric_limits<double>::infinity();
+    };
+
+    struct FittedState {
+        GPKernelParams params{};
+        std::vector<std::vector<double>> X{};
+        std::vector<double> y_raw{};
+        std::vector<double> y_norm{};
+        std::size_t dim = 0;
+        double y_mean = 0.0;
+        double y_std = 1.0;
+        linalg::CholeskyFactor chol{};
+        std::vector<double> alpha{};
+        std::vector<double> inv_l2{};
+        double lml = -std::numeric_limits<double>::infinity();
+    };
+
     template <concepts::StationaryKernel KernelFn>
     [[nodiscard]] double compute_lml_with_kernel(const GPKernelParams &p,
                                                  const KernelFn &kern) const {
-        const std::size_t n = X_.size();
-        const auto K = detail::gp::build_gram_matrix_with_kernel(X_, p, kern);
+        const std::size_t n = state_.X.size();
+        const auto K = detail::gp::build_gram_matrix_with_kernel(state_.X, p, kern);
         const auto chol_opt = linalg::cholesky_decompose_with_jitter(n, K, config_.jitter);
         if (!chol_opt.has_value()) {
             return -std::numeric_limits<double>::infinity();
         }
-        const auto alpha = linalg::cholesky_solve(*chol_opt, y_norm_);
+        const auto alpha = linalg::cholesky_solve(*chol_opt, state_.y_norm);
         double data_fit = 0.0;
         for (std::size_t i = 0; i < n; ++i) {
-            data_fit += y_norm_[i] * alpha[i];
+            data_fit += state_.y_norm[i] * alpha[i];
         }
         const double log_det = linalg::cholesky_log_determinant(*chol_opt);
         const double lml =
@@ -525,42 +571,37 @@ class GaussianProcess {
         return std::isfinite(lml) ? lml : -std::numeric_limits<double>::infinity();
     }
 
-    [[nodiscard]] bool rebuild_cholesky(const GPKernelParams &p) {
-        const std::size_t n = X_.size();
+    [[nodiscard]] std::optional<Factorization> factorize(
+        const std::vector<std::vector<double>> &X,
+        const std::vector<double> &y_norm,
+        const GPKernelParams &p) const {
+        const std::size_t n = X.size();
         const auto K = detail::gp::dispatch_kernel(p.type, [&](const auto &kern) {
-            return detail::gp::build_gram_matrix_with_kernel(X_, p, kern);
+            return detail::gp::build_gram_matrix_with_kernel(X, p, kern);
         });
-        const auto chol_opt = linalg::cholesky_decompose_with_jitter(n, K, config_.jitter);
+        auto chol_opt = linalg::cholesky_decompose_with_jitter(n, K, config_.jitter);
         if (!chol_opt.has_value()) {
-            return false;
+            return std::nullopt;
         }
-        chol_ = *chol_opt;
-        alpha_ = linalg::cholesky_solve(chol_, y_norm_);
-        inv_l2_.resize(p.lengthscales.size());
+        Factorization out;
+        out.chol = std::move(*chol_opt);
+        out.alpha = linalg::cholesky_solve(out.chol, y_norm);
+        out.inv_l2.resize(p.lengthscales.size());
         for (std::size_t i = 0; i < p.lengthscales.size(); ++i) {
-            inv_l2_[i] = 1.0 / (p.lengthscales[i] * p.lengthscales[i]);
+            out.inv_l2[i] = 1.0 / (p.lengthscales[i] * p.lengthscales[i]);
         }
         double data_fit = 0.0;
         for (std::size_t i = 0; i < n; ++i) {
-            data_fit += y_norm_[i] * alpha_[i];
+            data_fit += y_norm[i] * out.alpha[i];
         }
-        const double log_det = linalg::cholesky_log_determinant(chol_);
-        lml_ = -0.5 * data_fit - 0.5 * log_det - 0.5 * static_cast<double>(n) * detail::gp::kLog2Pi;
-        return true;
+        const double log_det = linalg::cholesky_log_determinant(out.chol);
+        out.lml =
+            -0.5 * data_fit - 0.5 * log_det - 0.5 * static_cast<double>(n) * detail::gp::kLog2Pi;
+        return out;
     }
 
     GPConfig config_{};
-    GPKernelParams params_{};
-    std::vector<std::vector<double>> X_{};
-    std::vector<double> y_raw_{};
-    std::vector<double> y_norm_{};
-    std::size_t dim_ = 0;
-    double y_mean_ = 0.0;
-    double y_std_ = 1.0;
-    linalg::CholeskyFactor chol_{};
-    std::vector<double> alpha_{};
-    std::vector<double> inv_l2_{};
-    double lml_ = -std::numeric_limits<double>::infinity();
+    FittedState state_{};
 };
 
 } // namespace gacha
